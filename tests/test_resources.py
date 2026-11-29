@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers import sample
 from qctrack.native.mpg123 import Mpg123Decoder, Mpg123Error
 from qctrack.native.vorbisfile import VorbisDecoder, VorbisError
 
@@ -53,7 +54,7 @@ def partial_ogg(path: Path) -> None:
 
 @real
 def test_mp3_handles_freed_when_abandoned_mid_stream() -> None:
-    fds, mb = run_leak_check(lambda: partial_mp3(SAMPLES / "sample.mp3"))
+    fds, mb = run_leak_check(lambda: partial_mp3(sample("sample.mp3")))
     print(f"mp3 abandoned x{ITERATIONS}: fd growth {fds}, RSS growth {mb:.1f} MB")
     assert fds == 0
     assert mb < 5
@@ -61,7 +62,7 @@ def test_mp3_handles_freed_when_abandoned_mid_stream() -> None:
 
 @real
 def test_ogg_handles_freed_when_abandoned_mid_stream() -> None:
-    fds, mb = run_leak_check(lambda: partial_ogg(SAMPLES / "sample.ogg"))
+    fds, mb = run_leak_check(lambda: partial_ogg(sample("sample.ogg")))
     print(f"ogg abandoned x{ITERATIONS}: fd growth {fds}, RSS growth {mb:.1f} MB")
     assert fds == 0
     assert mb < 5
@@ -78,7 +79,7 @@ def test_handles_freed_after_decode_errors(tmp_path: Path) -> None:
         with pytest.raises(VorbisError):
             VorbisDecoder(junk)
         with pytest.raises(VorbisError):
-            VorbisDecoder(SAMPLES / "sample.mp3")
+            VorbisDecoder(sample("sample.mp3"))
 
     fds, mb = run_leak_check(failing)
     print(f"errors x{ITERATIONS}: fd growth {fds}, RSS growth {mb:.1f} MB")
@@ -89,10 +90,10 @@ def test_handles_freed_after_decode_errors(tmp_path: Path) -> None:
 @real
 def test_repeated_full_decodes_do_not_grow_memory() -> None:
     def full() -> None:
-        with Mpg123Decoder(SAMPLES / "Track9.mp3") as d:
+        with Mpg123Decoder(sample("Track9-UnknownSource.mp3")) as d:
             for _ in d.blocks():
                 pass
-        with VorbisDecoder(SAMPLES / "sample.ogg") as o:
+        with VorbisDecoder(sample("sample.ogg")) as o:
             for _ in o.blocks():
                 pass
 
@@ -136,7 +137,7 @@ print(peak)
 
 
 @real
-@pytest.mark.parametrize("name", ["sample.mp3", "Track9.mp3", "sample.ogg"])
+@pytest.mark.parametrize("name", ["sample.mp3", "Track9-UnknownSource.mp3", "sample.ogg"])
 def test_peak_memory_of_full_decode_is_under_150_mb(name: str) -> None:
     out = subprocess.run(
         [
@@ -144,7 +145,7 @@ def test_peak_memory_of_full_decode_is_under_150_mb(name: str) -> None:
             "-I",
             "-c",
             _DECODE_SCRIPT,
-            str(SAMPLES / name),
+            str(sample(name)),
             str(Path("src").resolve()),
         ],
         check=True,

@@ -6,6 +6,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
+from helpers import sample
 from qctrack.core.authenticity import (
     FADE_PROTECT_DB,
     TOP_BAND_PROTECT_SHARE,
@@ -372,12 +373,10 @@ def test_vorbis_cutoff_is_measured(tmp_path: Path) -> None:
 @real
 @pytest.mark.parametrize(
     "name",
-    ["sample.mp3", "Track9.mp3", "sample.ogg", "Dooreyaanu Keralam.mp3", "Sundara Ravanan.mp3"],
+    ["sample.mp3", "Track9-UnknownSource.mp3", "sample.ogg", "Sundara-StreamingRip.mp3"],
 )
 def test_real_samples(name: str) -> None:
-    path = SAMPLES / name
-    if not path.exists():
-        pytest.skip(f"{name} not available")
+    path = sample(name)
     r = analyse(path)
     line = (
         f"{name}: cutoff {r.cutoff_hz:.0f} Hz, cliff {r.has_cliff}, plateau {r.plateau_db:.0f} dB, "

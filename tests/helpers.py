@@ -1,8 +1,20 @@
+import os
 import subprocess
 from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
+import pytest
+
+SAMPLES = Path(os.environ.get("QCTRACK_SAMPLES", "~/Lab/samples")).expanduser()
+
+
+def sample(name: str) -> Path:
+    """Path of a real sample in ``SAMPLES``; skips the test when the file is missing."""
+    path = SAMPLES / name
+    if not path.exists():
+        pytest.skip(f"{name} not available")
+    return path
 
 
 def ffmpeg_reference(path: object, channels: int, rate: int) -> npt.NDArray[np.float32]:

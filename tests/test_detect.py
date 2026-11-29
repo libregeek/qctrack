@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers import sample
 from qctrack.core.detect import Format, detect, detect_file
 
 SAMPLES = Path(os.environ.get("QCTRACK_SAMPLES", "~/Lab/samples")).expanduser()
@@ -145,19 +146,19 @@ real = pytest.mark.skipif(not SAMPLES.is_dir(), reason="samples folder not avail
     ("name", "expected"),
     [
         ("sample.mp3", Format.MP3),
-        ("Track9.mp3", Format.MP3),
+        ("Track9-UnknownSource.mp3", Format.MP3),
         ("sample.ogg", Format.VORBIS),
         ("sample.flac", Format.FLAC),
     ],
 )
 def test_real_samples(name: str, expected: Format) -> None:
-    assert detect_file(SAMPLES / name).format is expected
+    assert detect_file(sample(name)).format is expected
 
 
 @real
 def test_cli_renamed_copy(tmp_path: Path) -> None:
     dst = tmp_path / "x.ogg"
-    shutil.copy(SAMPLES / "sample.mp3", dst)
+    shutil.copy(sample("sample.mp3"), dst)
     out = subprocess.run(
         [sys.executable, "-m", "qctrack", "scan", str(dst), "--quick"],
         capture_output=True,

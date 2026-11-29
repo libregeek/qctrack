@@ -6,6 +6,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
+from helpers import sample
 from qctrack.core.pcm import ChannelAnalyzer, ClippingAnalyzer
 from qctrack.native.mpg123 import Mpg123Decoder
 from qctrack.native.vorbisfile import VorbisDecoder
@@ -203,9 +204,9 @@ def test_generated_files(tmp_path: Path, suffix: str, codec: str) -> None:
 
 
 @real
-@pytest.mark.parametrize("name", ["sample.mp3", "Track9.mp3", "sample.ogg"])
+@pytest.mark.parametrize("name", ["sample.mp3", "Track9-UnknownSource.mp3", "sample.ogg"])
 def test_real_samples(name: str) -> None:
-    clip_res, chans = analyse(SAMPLES / name)
+    clip_res, chans = analyse(sample(name))
     c = chans[0]
     print(
         f"{name}: clipped {clip_res.clipped_percent:.4f}% "

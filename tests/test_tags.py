@@ -5,6 +5,7 @@ import pytest
 from mutagen.apev2 import APEv2
 from mutagen.id3 import APIC, ID3, RVA2, TALB, TIT2, TPE1, TRCK, TXXX
 
+from helpers import sample
 from qctrack.core.detect import Format
 from qctrack.core.tags import parse_gain_db, read_tags
 
@@ -145,7 +146,7 @@ def test_vorbis_replaygain_and_duplicates(tmp_path: Path) -> None:
 
 @real
 def test_vorbis_sample_matches_mutagen_inspect() -> None:
-    t = read_tags(SAMPLES / "sample.ogg", Format.VORBIS)
+    t = read_tags(sample("sample.ogg"), Format.VORBIS)
     assert t.formats == ["Vorbis comments"]
     assert (t.title, t.artist, t.album, t.track_number) == (
         "Thechimandaram Thulassi",
@@ -158,10 +159,12 @@ def test_vorbis_sample_matches_mutagen_inspect() -> None:
 
 
 @real
-@pytest.mark.parametrize("name", ["sample.mp3", "Track9.mp3", "01-Raghava Manohara.mp3"])
+@pytest.mark.parametrize(
+    "name", ["sample.mp3", "Track9-UnknownSource.mp3", "Raghava-acdrip-VBR.mp3"]
+)
 def test_mp3_samples_match_mutagen(name: str) -> None:
-    t = read_tags(SAMPLES / name, Format.MP3)
-    ref = ID3(SAMPLES / name)
+    t = read_tags(sample(name), Format.MP3)
+    ref = ID3(sample(name))
     assert t.title == str(ref["TIT2"]) and t.artist == " / ".join(ref["TPE1"].text)
     assert t.album == str(ref["TALB"]) and t.problems == []
     assert t.pictures == len(ref.getall("APIC"))

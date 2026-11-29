@@ -8,6 +8,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
+from helpers import sample
 from qctrack.core.loudness import LoudnessAnalyzer, LoudnessResult
 from qctrack.native import ebur128
 from qctrack.native.ebur128 import Ebur128, Ebur128Error
@@ -138,10 +139,10 @@ def analyse(path: Path) -> LoudnessResult:
 
 
 @real
-@pytest.mark.parametrize("name", ["sample.mp3", "Track9.mp3", "sample.ogg"])
+@pytest.mark.parametrize("name", ["sample.mp3", "Track9-UnknownSource.mp3", "sample.ogg"])
 def test_matches_ffmpeg(name: str) -> None:
-    r = analyse(SAMPLES / name)
-    i, lra, peak = ffmpeg_ebur128(SAMPLES / name)
+    r = analyse(sample(name))
+    i, lra, peak = ffmpeg_ebur128(sample(name))
     print(
         f"{name}: LUFS {r.integrated_lufs:.2f} (ffmpeg {i}), LRA {r.lra_lu:.2f} (ffmpeg {lra}), "
         f"true peak {r.true_peak_db:.2f} dBTP (ffmpeg {peak}), "

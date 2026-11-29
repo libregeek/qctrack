@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from helpers import sample
 from qctrack.core.mp3scan import Mp3Mode, Mp3Scan, scan_mp3
 
 SAMPLES = Path(os.environ.get("QCTRACK_SAMPLES", "~/Lab/samples")).expanduser()
@@ -153,14 +154,18 @@ def test_empty_and_garbage(tmp_path: Path) -> None:
 
 @real
 @pytest.mark.parametrize(
-    "name", ["sample.mp3", "Track9.mp3", "Sundara Ravanan.mp3", "01-Raghava Manohara.mp3"]
+    "name",
+    [
+        "sample.mp3",
+        "Track9-UnknownSource.mp3",
+        "Sundara-StreamingRip.mp3",
+        "Raghava-acdrip-VBR.mp3",
+    ],
 )
 def test_matches_ffprobe_and_mutagen(name: str) -> None:
     from mutagen.mp3 import MP3
 
-    path = SAMPLES / name
-    if not path.exists():
-        pytest.skip("sample missing")
+    path = sample(name)
     r = scan_mp3(path)
     probe = subprocess.run(
         [
@@ -200,7 +205,7 @@ def test_matches_ffprobe_and_mutagen(name: str) -> None:
 
 @real
 def test_truncated_real_file(tmp_path: Path) -> None:
-    src = SAMPLES / "sample.mp3"
+    src = sample("sample.mp3")
     full = scan_mp3(src)
     cut = tmp_path / "cut.mp3"
     cut.write_bytes(src.read_bytes()[: full.audio_start + 1044 * 1000 + 100])
@@ -212,12 +217,12 @@ def test_truncated_real_file(tmp_path: Path) -> None:
 
 @real
 def test_appended_junk_real_file(tmp_path: Path) -> None:
-    data = (SAMPLES / "Track9.mp3").read_bytes()
+    data = sample("Track9-UnknownSource.mp3").read_bytes()
     p = tmp_path / "j.mp3"
     p.write_bytes(data + b"\x00" * 2048)
     r = scan_mp3(p)
     assert r.unidentified_bytes >= 2048 - 128  # ID3v1 is no longer at the end
-    assert r.frame_count == scan_mp3(SAMPLES / "Track9.mp3").frame_count
+    assert r.frame_count == scan_mp3(sample("Track9-UnknownSource.mp3")).frame_count
 
 
 def test_scan_type_is_exported() -> None:

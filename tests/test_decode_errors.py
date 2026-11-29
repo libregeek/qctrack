@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from helpers import sample
 from qctrack.core.decode_errors import (
     DecodeErrors,
     mp3_decode_errors,
@@ -242,13 +243,11 @@ def test_capture_limits_stored_lines() -> None:
 @real
 @pytest.mark.parametrize(
     "name",
-    ["sample.mp3", "Track9.mp3", "Sundara Ravanan.mp3", "Dooreyaanu Keralam.mp3",
-     "Bajagovindam.mp3", "Keli Vipinam-M.mp3", "Bhoothaganangalkk-F.mp3", "sample.ogg"],
+    ["sample.mp3", "Track9-UnknownSource.mp3", "Sundara-StreamingRip.mp3",
+     "Bhaja-youtubeRip.mp3", "Bhootha-mp3cd.mp3", "sample.ogg"],
 )  # fmt: skip
 def test_real_samples_are_clean(name: str) -> None:
-    path = SAMPLES / name
-    if not path.exists():
-        pytest.skip(f"{name} not available")
+    path = sample(name)
     r = ogg_errors(path) if path.suffix == ".ogg" else mp3_errors(path)
     print(f"{name}: {r.count} errors, {r.tag_notes} tag notes, details {r.details[:2]}")
     assert r.count == 0
