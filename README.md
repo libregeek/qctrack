@@ -7,7 +7,7 @@ qctrack gives every audio track a quality score from 0 to 100 and a rating from 
 - **Safe by design:** your files are opened read-only and are never modified, played or uploaded. qctrack uses no network and sends no telemetry.
 - **License:** GPLv3 (see [LICENSE](LICENSE)).
 
-> **Status:** version 0.1.0, phase 1 under active development; no release has been published yet. Run it from the source folder (below). The default scoring weights are proposals still awaiting approval, and the thresholds are being tuned against labelled files, so scores may shift between versions. Progress is tracked in [todo.md](todo.md); the design is in [spec/requirements.md](spec/requirements.md) and [spec/architecture.md](spec/architecture.md).
+> **Status:** version 0.2.0, phase 1 under active development; no release has been published yet. Run it from the source folder (below). The default scoring weights are proposals still awaiting approval, and the thresholds are being tuned against labelled files, so scores may shift between versions. Progress is tracked in [todo.md](todo.md); the design is in [spec/requirements.md](spec/requirements.md) and [spec/architecture.md](spec/architecture.md).
 
 ## Get the source
 

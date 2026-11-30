@@ -1,5 +1,5 @@
 Name:           qctrack
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Audio quality scoring and fake-bitrate detection
 
@@ -49,5 +49,8 @@ test "$(PYTHONPATH=%{buildroot}%{python3_sitelib} %{buildroot}%{_bindir}/qctrack
 %{_mandir}/man1/qctrack.1*
 
 %changelog
+* Mon Nov 30 2026 libregeek - 0.2.0-1
+- Show the average bitrate in the screen table, HTML and CSV reports
+
 * Thu Nov 19 2026 libregeek - 0.1.0-1
 - First package
