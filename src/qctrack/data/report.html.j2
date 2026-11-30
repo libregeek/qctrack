@@ -184,15 +184,16 @@ tr.detail > td { background: var(--panel); padding: 12px 16px 16px 40px; }
   <th data-col="3"><button type="button">Artist</button></th>
   <th data-col="4"><button type="button">File</button></th>
   <th data-col="5"><button type="button">Codec</button></th>
-  <th data-col="6" class="num"><button type="button">Score</button></th>
-  <th data-col="7"><button type="button">Rating</button></th>
-  <th data-col="8"><button type="button">Best copy</button></th>
-  <th data-col="9"><button type="button">Action</button></th>
-  <th data-col="10"><button type="button">Gates</button></th>
+  <th data-col="6" class="num"><button type="button">Bitrate</button></th>
+  <th data-col="7" class="num"><button type="button">Score</button></th>
+  <th data-col="8"><button type="button">Rating</button></th>
+  <th data-col="9"><button type="button">Best copy</button></th>
+  <th data-col="10"><button type="button">Action</button></th>
+  <th data-col="11"><button type="button">Gates</button></th>
 </tr></thead>
 <tbody>
 {% for r in rows %}
-<tr data-i="{{ r.index }}" data-rating="{{ r.rating.rstrip('*') }}" data-action="{{ r.action }}"><td><button type="button" class="toggle" aria-expanded="false" aria-label="Show details" hidden></button></td><td>{{ r.album }}</td><td>{{ r.title }}</td><td>{{ r.artist }}</td><td class="path">{{ r.path }}</td><td>{{ r.codec }}</td><td class="num" data-sort="{{ r.score_sort }}">{{ r.score }}</td><td><span class="badge r-{{ r.rating_class }}">{{ r.rating }}</span></td><td>{{ r.best_copy }}</td><td data-sort="{{ r.action_sort }}">{% if r.action %}<span class="badge {{ r.action_class }}">{{ r.action }}</span>{% endif %}</td><td>{{ r.gates }}</td></tr>
+<tr data-i="{{ r.index }}" data-rating="{{ r.rating.rstrip('*') }}" data-action="{{ r.action }}"><td><button type="button" class="toggle" aria-expanded="false" aria-label="Show details" hidden></button></td><td>{{ r.album }}</td><td>{{ r.title }}</td><td>{{ r.artist }}</td><td class="path">{{ r.path }}</td><td>{{ r.codec }}</td><td class="num" data-sort="{{ r.bitrate_sort }}">{{ r.bitrate }}</td><td class="num" data-sort="{{ r.score_sort }}">{{ r.score }}</td><td><span class="badge r-{{ r.rating_class }}">{{ r.rating }}</span></td><td>{{ r.best_copy }}</td><td data-sort="{{ r.action_sort }}">{% if r.action %}<span class="badge {{ r.action_class }}">{{ r.action }}</span>{% endif %}</td><td>{{ r.gates }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
@@ -312,7 +313,7 @@ tr.detail > td { background: var(--panel); padding: 12px 16px 16px 40px; }
     }
     var tr = el("tr", "detail");
     var td = el("td");
-    td.colSpan = 11;
+    td.colSpan = 12;
     td.appendChild(buildDetail(+row.getAttribute("data-i")));
     tr.appendChild(td);
     row.after(tr);
@@ -338,7 +339,7 @@ tr.detail > td { background: var(--panel); padding: 12px 16px 16px 40px; }
 
   function key(r, col) {
     var c = r.cells[col];
-    if (col === 6 || col === 9) { var s = c.getAttribute("data-sort"); return s === "" ? null : parseFloat(s); }
+    if (col === 6 || col === 7 || col === 10) { var s = c.getAttribute("data-sort"); return s === "" ? null : parseFloat(s); }
     var t = c.textContent.toLowerCase();
     return t === "" ? null : t;
   }

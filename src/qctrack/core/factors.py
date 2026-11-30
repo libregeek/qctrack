@@ -88,6 +88,15 @@ class TrackMeasurements:
             return self.ogg.duration_s
         return None
 
+    @property
+    def bitrate_kbps(self) -> float | None:
+        """Average audio bitrate in kbit/s, as measured from the stream."""
+        if self.mp3 is not None:
+            return self.mp3.average_bitrate_kbps or None
+        if self.ogg is not None:
+            return self.ogg.average_bitrate_kbps or None
+        return None
+
 
 def _worst(verdicts: Iterable[Verdict]) -> Verdict:
     return max(verdicts, key=_ORDER.__getitem__)

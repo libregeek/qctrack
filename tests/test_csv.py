@@ -110,7 +110,7 @@ def test_not_evaluated_and_unsupported_are_empty_never_zero(
     assert junk["final_score"] == ""
     gone = run_csv([str(library / "missing.mp3")], capsys)[0]
     assert gone["status"] == "Error" and gone["message"] and gone["final_score"] == ""
-    assert gone["file_size_bytes"] == "" and gone["codec"] == ""
+    assert gone["file_size_bytes"] == "" and gone["codec"] == "" and gone["bitrate_kbps"] == ""
     quick = run_csv(["--quick", str(library / "a.mp3")], capsys)[0]
     assert quick["F2_07_score"] == ""  # needs the decode, which --quick skips
     assert quick["F1_01_score"] != ""
@@ -135,6 +135,7 @@ def test_numbers_use_a_dot_and_timestamps_are_iso_with_zone(
     assert 0 <= float(row["final_score"]) <= 100
     assert "," not in row["final_score"]
     assert float(row["duration_s"]) > 11
+    assert float(row["bitrate_kbps"]) == pytest.approx(192, abs=1)
     assert int(row["file_size_bytes"]) == (library / "a.mp3").stat().st_size
     stamp = row["analyzed_at"]
     assert stamp[10] == "T" and (stamp[-6] in "+-") and stamp[-3] == ":"

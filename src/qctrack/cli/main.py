@@ -310,11 +310,12 @@ def _factor_lines(report: TrackReport, paint: Painter) -> list[str]:
 
 
 def _table_row(report: TrackReport) -> tuple[list[str], str, str]:
-    """Table cells (file, album, title, score, rating, action, gates), a note for the Notes
+    """Table cells (file, album, title, bitrate, score, rating, action, gates), a note for the Notes
     column, and a tone (the rating letter, or ``error``/``unsupported``/``unscored``)."""
     s = report.score
     tags = report.tags
-    head = [str(report.path), tags.album, tags.title]
+    kbps = report.measurements.bitrate_kbps if report.measurements else None
+    head = [str(report.path), tags.album, tags.title, f"{kbps:.0f}" if kbps is not None else ""]
     if s.status is Status.ERROR:
         return [*head, "-", "Error", "", ""], report.message, "error"
     if s.status is Status.UNSUPPORTED:
@@ -328,12 +329,12 @@ def _table_row(report: TrackReport) -> tuple[list[str], str, str]:
     return [*head, f"{s.final_score:.1f}", rating, action, ";".join(s.gates)], "", s.rating
 
 
-_FILE, _SCORE, _RATING, _ACTION, _GATES, _NOTES = 0, 3, 4, 5, 6, 7
+_FILE, _KBPS, _SCORE, _RATING, _ACTION, _GATES, _NOTES = 0, 3, 4, 5, 6, 7, 8
 
 
 def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
     rows, notes, tones = zip(*(_table_row(r) for r in reports), strict=True)
-    headers = ["File", "Album", "Title", "Score", "Rating", "Action", "Gates"]
+    headers = ["File", "Album", "Title", "kbps", "Score", "Rating", "Action", "Gates"]
     table = [list(r) for r in rows]
     if any(notes):
         headers.append("Notes")
@@ -369,7 +370,7 @@ def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
     for line in format_table(
         headers,
         table,
-        right=[_SCORE],
+        right=[_KBPS, _SCORE],
         shrink=shrink,
         keep_end=[0],
         max_width=width,

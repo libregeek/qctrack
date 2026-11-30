@@ -85,6 +85,9 @@ def test_summary_table_and_details_are_present(report_html: Path) -> None:
     assert '<button type="button">Best copy</button>' in html and 'id="action"' in html
     assert 'data-action="Keep"' in html and '<span class="badge a-keep">Keep</span>' in html
     assert any(t.get("adv") and t["adv"][1] == "Keep" for t in data["tracks"])
+    # Bitrate column, sorted by its number rather than its text.
+    assert '<button type="button">Bitrate</button>' in html
+    assert '<td class="num" data-sort="192">192 kbps</td>' in html
     scored = data["tracks"][1]  # a.mp3; tracks are in path order and "<" sorts first
     assert scored["f"] and scored["f"][0][0] == "F1.01"
 
@@ -137,7 +140,7 @@ DRIVER = """
       .map(function (r) { return r.cells[4].textContent.split("/").pop(); });
   }
   out.initial = rowsText();
-  var scoreTh = document.querySelector('th[data-col="6"] button');
+  var scoreTh = document.querySelector('th[data-col="7"] button');
   scoreTh.click(); out.scoreAsc = rowsText();
   scoreTh.click(); out.scoreDesc = rowsText();
   document.querySelector('th[data-col="3"] button').click(); out.artistAsc = rowsText();

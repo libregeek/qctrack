@@ -38,7 +38,7 @@ def factor_ids(profile: Profile) -> list[str]:
 
 
 def header(profile: Profile, values: bool = False) -> list[str]:
-    cols = [*_IDENTITY, "codec", "duration_s", "status"]
+    cols = [*_IDENTITY, "codec", "bitrate_kbps", "duration_s", "status"]
     for f in factor_ids(profile):
         col = f.replace(".", "_")
         cols.append(f"{col}_score")
@@ -74,6 +74,7 @@ def row(r: TrackReport, profile: Profile, analyzed_at: str, values: bool = False
         str(r.path),
         "" if r.size is None else str(r.size),
         r.detection.format.value if r.detection else "",
+        _num(m.bitrate_kbps) if m else "",
         _num(m.duration_s) if m else "",
         r.score.status.value,
     ]

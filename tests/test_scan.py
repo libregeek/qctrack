@@ -181,7 +181,16 @@ def test_scan_prints_an_aligned_table_and_a_summary(
     assert main(["scan", str(library)]) == 1  # the opus and the fake mp3 are Unsupported
     lines = capsys.readouterr().out.splitlines()
     header, rule, *rest = lines
-    assert header.split()[:7] == ["File", "Album", "Title", "Score", "Rating", "Action", "Gates"]
+    assert header.split()[:8] == [
+        "File",
+        "Album",
+        "Title",
+        "kbps",
+        "Score",
+        "Rating",
+        "Action",
+        "Gates",
+    ]
     assert set(rule.replace(" ", "")) == {"-"}
     rows = rest[:6]
     assert [Path(r.split()[0]).name for r in rows] == sorted(

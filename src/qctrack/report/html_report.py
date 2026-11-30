@@ -43,6 +43,8 @@ class Row:
     artist: str
     path: str
     codec: str
+    bitrate: str
+    bitrate_sort: str
     score: str
     score_sort: str
     rating: str
@@ -84,6 +86,7 @@ def _num(value: float | None) -> str:
 
 def _row(i: int, r: TrackReport) -> Row:
     s = r.score
+    kbps = r.measurements.bitrate_kbps if r.measurements else None
     if s.status is Status.ERROR:
         rating, cls = "Error", "error"
     elif s.status is Status.UNSUPPORTED:
@@ -100,6 +103,8 @@ def _row(i: int, r: TrackReport) -> Row:
         r.tags.artist,
         str(r.path),
         r.detection.format.value if r.detection else "",
+        f"{kbps:.0f} kbps" if kbps is not None else "",
+        _num(kbps),
         _num(s.final_score) or "-",
         _num(s.final_score),
         rating,
