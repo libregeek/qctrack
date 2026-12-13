@@ -1,3 +1,4 @@
+import os
 import struct
 from pathlib import Path
 
@@ -216,6 +217,27 @@ def test_scan_prints_an_aligned_table_and_a_summary(
     assert lines[-3].startswith("Actions: ") and "Replace: lossy source 1" in lines[-3]
     assert lines[-2].startswith("Loudness: ") and "within -18 to -9 LUFS" in lines[-2]
     assert lines[-1].startswith("Gates: G1 ")
+
+
+def test_narrow_terminal_shortens_album_and_title_never_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "a folder with a rather long name" / "and another level"
+    folder.mkdir(parents=True)
+    path = folder / "01 a track with a long file name.mp3"
+    long_album = "An album title that goes on for quite a while"
+    long_title = "A song title that is also much longer than usual"
+    encode(path, "-c:a", "libmp3lame", "-b:a", "320k", "-metadata", f"album={long_album}",
+           "-metadata", f"title={long_title}")  # fmt: skip
+    width = len(str(path)) + 100  # room for everything but the full album and title
+    size = os.terminal_size((width, 24))
+    monkeypatch.setattr("shutil.get_terminal_size", lambda: size)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    main(["scan", "--color", "never", str(path)])
+    row = next(ln for ln in capsys.readouterr().out.splitlines() if ln.startswith(str(path)))
+    assert len(row) <= width
+    assert "…" in row and long_album not in row and long_title not in row
+    assert row.startswith(str(path) + " ")  # the whole path, untouched
 
 
 def test_scan_exit_code_is_zero_when_everything_is_analysed(

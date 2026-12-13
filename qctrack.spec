@@ -53,6 +53,7 @@ test "$(PYTHONPATH=%{buildroot}%{python3_sitelib} %{buildroot}%{_bindir}/qctrack
 - Show integrated loudness, a loudness level (loud, quiet, very quiet) and the
   ReplayGain 2.0 track gain in the screen table; check stored ReplayGain tags
 - Show the channel layout and colour the bitrate by its verdict
+- Never shorten the file path in the screen table; shorten album and title instead
 - Count a zero-filled end of file as truncation (MP3 and Ogg Vorbis)
 - Read the MP3 channel mode from the audio frames, not the Xing/Info frame
 - Default profile 2.1: integrated loudness (F2.09) is reported, not scored

@@ -451,13 +451,14 @@ def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
         return text
 
     width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-    shrink = [i for i in (0, 1, 2, _NOTES) if i < len(headers)]
+    # The file path is never shortened, so it can be copied from the screen; Album, Title
+    # and Notes give up width instead.
+    shrink = [i for i in (1, 2, _NOTES) if i < len(headers)]
     for line in format_table(
         headers,
         table,
         right=[_KBPS, _LUFS, _RG, _SCORE],
         shrink=shrink,
-        keep_end=[0],
         max_width=width,
         style=style,
         rule_char="─" if fancy else "-",
