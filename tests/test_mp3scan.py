@@ -193,7 +193,7 @@ def test_empty_and_garbage(tmp_path: Path) -> None:
         "sample.mp3",
         "Track9-UnknownSource.mp3",
         "Sundara-StreamingRip.mp3",
-        "Raghava-acdrip-VBR.mp3",
+        "Pakalonnu-acdrip-VBR.mp3",
     ],
 )
 def test_matches_ffprobe_and_mutagen(name: str) -> None:

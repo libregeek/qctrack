@@ -160,7 +160,7 @@ def test_vorbis_sample_matches_mutagen_inspect() -> None:
 
 @real
 @pytest.mark.parametrize(
-    "name", ["sample.mp3", "Track9-UnknownSource.mp3", "Raghava-acdrip-VBR.mp3"]
+    "name", ["sample.mp3", "Track9-UnknownSource.mp3", "Pakalonnu-acdrip-VBR.mp3"]
 )
 def test_mp3_samples_match_mutagen(name: str) -> None:
     t = read_tags(sample(name), Format.MP3)
