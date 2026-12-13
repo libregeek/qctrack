@@ -115,6 +115,8 @@ Re-encoding a file you already have to a higher bitrate never helps: lost detail
 
 Flags note things that never change the score, for example `mono_content`, `short_track`, `loud_track`, `quiet_track`, `very_quiet_track`, `no_replaygain`, `gain_mismatch` (stored ReplayGain more than 3 dB off), `low_sample_rate`, `unknown_encoder`, `cover_art_large` or `different_masters`. They appear in the `flags` column of the CSV and in the HTML details.
 
+In a colour terminal the kbps column follows the bitrate verdict: green for the High band (MP3 256 kbps or more, or a LAME V0-V2 preset), yellow for Medium and Low (128-255 kbps), red for Very low (under 128 kbps). Ogg Vorbis is green from 160 kbps and red below 112 kbps. A mono file is judged at twice its bitrate.
+
 The Level column and the `Loudness:` summary line tell you which tracks will sound much louder or quieter than the rest on a player without ReplayGain, such as most car stereos: `loud` above -9 LUFS, `quiet` below -18 LUFS, `very quiet` below -30 LUFS (blank in between). The limits are in the profile's `[advice]` table. The level never changes the score.
 
 The screen table shows each track's integrated loudness (LUFS) and the ReplayGain 2.0 track gain qctrack measures (RG, `-18 - LUFS`). `-v`, the CSV, JSON and HTML reports add the track peak and the gain already stored in the tags, so you can check them against your tagger. qctrack never writes tags; use a tagger such as `rsgain` for that. Values written by ReplayGain 1.0 tools, such as Quod Libet's plugin, usually differ by up to about 2 dB, which is why only a gap above 3 dB is flagged.

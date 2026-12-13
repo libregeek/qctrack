@@ -390,6 +390,14 @@ _FILE = 0
 _KBPS, _CHANNELS, _LUFS, _LEVEL, _RG, _SCORE, _RATING, _ACTION, _GATES, _NOTES = range(3, 13)
 
 
+def _bitrate_verdict(report: TrackReport) -> str:
+    """F1.01's verdict, which colours the kbps cell: green for the High band, yellow for
+    Medium and Low, red for Very low (MP3); the Vorbis curve's Pass, Warn and Fail. It
+    already judges a mono file at twice its bitrate and a LAME V0-V2 preset as High."""
+    f = next((f for f in report.factors if f.factor == "F1.01"), None)
+    return f.verdict.value if f is not None and f.verdict is not None else ""
+
+
 def _level(report: TrackReport) -> Level | None:
     """Loudness level from the advice flags; None when not measured."""
     m = report.measurements
@@ -406,6 +414,7 @@ def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
     table = [list(r) for r in rows]
     flags = [r.advice.flags if r.advice is not None else () for r in reports]
     off_level = [_level(r) not in (None, Level.OK) for r in reports]
+    bitrate = [_bitrate_verdict(r) for r in reports]
     if any(notes):
         headers.append("Notes")
         table = [[*r, n] for r, n in zip(table, notes, strict=True)]
@@ -427,6 +436,8 @@ def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
             if tone in RATING_STYLE:
                 return paint.rating(text, tone)
             return paint(text, "red") if tone == "error" else paint(text, "cyan")
+        if col == _KBPS and bitrate[row]:
+            return paint.verdict(text, bitrate[row])
         if col in (_LUFS, _LEVEL) and off_level[row]:
             return paint(text, "yellow")
         if col == _RG and "gain_mismatch" in flags[row]:

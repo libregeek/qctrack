@@ -62,6 +62,8 @@ def library(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("lib")
     encode(root / "a.mp3", "-c:a", "libmp3lame", "-b:a", "320k")
     encode(root / "fake.mp3", "-c:a", "libmp3lame", "-b:a", "320k", broadband=False)
+    encode(root / "low.mp3", "-c:a", "libmp3lame", "-b:a", "128k")
+    encode(root / "very_low.mp3", "-c:a", "libmp3lame", "-b:a", "96k")
     (root / "junk.mp3").write_bytes(b"not audio" * 100)
     return root
 
@@ -92,6 +94,18 @@ def test_ratings_get_their_own_colours(library: Path, capsys: pytest.CaptureFixt
     assert re.search(r"\033\[32m\d+\.\d\033\[0m", rows["a.mp3"])  # its score: plain green
     assert "\033[33mC" in rows["fake.mp3"]  # yellow C (G4 no longer caps it at D)
     assert "\033[36mUnsupported" in rows["junk.mp3"]  # cyan, apart from the grades
+
+
+def test_kbps_follows_the_bitrate_verdict(
+    library: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """F1.01 bands: High (320) green, Low (128) yellow, Very low (96) red."""
+    main(["scan", "--color", "always", str(library)])
+    out = capsys.readouterr().out
+    rows = {Path(ANSI.sub("", ln).split()[0]).name: ln for ln in out.splitlines() if ".mp3" in ln}
+    assert "\033[32m320\033[0m" in rows["a.mp3"]
+    assert "\033[33m128\033[0m" in rows["low.mp3"]
+    assert "\033[31m96\033[0m" in rows["very_low.mp3"]
 
 
 def test_bad_color_value_is_a_usage_error() -> None:
