@@ -14,9 +14,9 @@ def write(tmp_path: Path, text: str) -> Path:
 
 def test_default_loads_with_spec_values() -> None:
     p = load_default()
-    assert p.label == "default@2.0"
+    assert p.label == "default@2.1"
     assert p.objectives == {"O1": 25, "O2": 25, "O3": 30, "O4": 20}
-    assert p.factors["F3.01"] == 100 and p.factors["F3.02"] == 0 and p.factors["F2.09"] == 15
+    assert p.factors["F3.01"] == 100 and p.factors["F3.02"] == 0 and p.factors["F2.09"] == 0
     assert "G4_cap" not in p.gates and p.gates["G5_min_coverage"] == 70
     assert p.advice["consider_master_below"] == 60 and p.advice["rank_by_mastering"] is True
     assert p.ratings == {"A": 90, "B": 75, "C": 60, "D": 40}
@@ -29,7 +29,7 @@ def test_default_factor_weights_match_requirements_table() -> None:
     o4 = ("F2.07", "F2.08", "F2.09", "F2.10")
     assert sum(v for k, v in f.items() if k.startswith("F1.")) == 100
     assert sum(v for k, v in f.items() if k.startswith("F2.") and k not in o4) == 91
-    assert sum(f[k] for k in o4) == 100
+    assert sum(f[k] for k in o4) == 85  # F2.09 is reported only (profile 2.1)
     assert sum(v for k, v in f.items() if k.startswith("F3.")) == 100 == f["F3.01"]
 
 
@@ -68,6 +68,9 @@ def test_anchors_replace_whole_curve(tmp_path: Path) -> None:
         ("[advice]\nkeep_everything = true\n", 2, "unknown key"),
         ("[ratings]\nA = 70\nB = 75\n", 2, "overlap"),
         ("[ratings]\nD = 0\n", 2, "above 0"),
+        ("[advice]\nquiet_below_lufs = -8\n", 2, "must be below advice.loud_above_lufs"),
+        ("[advice]\nvery_quiet_below_lufs = -18\n", 2, "must be below advice.quiet_below"),
+        ("[advice]\nloud_above_lufs = 3\n", 2, "above 0"),
         ("[gates]\nG4_cap = 150\n", 2, "above 100"),
         (
             "[bitrate.mp3]\nanchors = { 64 = 0, 128 = 50, 256 = 20 }\n",

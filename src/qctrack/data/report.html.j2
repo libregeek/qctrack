@@ -267,6 +267,7 @@ tr.detail > td { background: var(--panel); padding: 12px 16px 16px 40px; }
     if (t.size !== undefined) facts.push(t.size + " bytes");
     facts.push("coverage " + t.cov + "%");
     box.appendChild(el("p", "note", facts.join(" · ")));
+    if (t.rg) box.appendChild(el("p", "note", t.rg));
     box.appendChild(objs);
     if (t.adv) {
       var adv = el("p", "note");

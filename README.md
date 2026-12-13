@@ -79,7 +79,7 @@ The score is a weighted average of four objectives (default weights in brackets)
 - **Metadata & encoding (25):** bitrate, encoder, quality setting, sample rate. A mono file is judged as stereo at twice its bitrate.
 - **Technical integrity (25):** stream structure, truncation, decode errors, channel problems.
 - **Bandwidth & authenticity (30):** how high the audible content actually reaches.
-- **Mastering (20):** clipping, true peak, loudness and how hard the master is limited (peak-to-loudness ratio).
+- **Mastering (20):** clipping, true peak and how hard the master is limited (peak-to-loudness ratio). Loudness itself is reported, not scored.
 
 Real damage (a broken or truncated stream) caps the score at 39. A suspected fake (content that stops well below what the bitrate claims) does not lower the score by itself, because the file sounds like its source; it shows up in the action instead.
 
@@ -113,7 +113,11 @@ The score and rating answer "how good does this file sound?". A separate **actio
 
 Re-encoding a file you already have to a higher bitrate never helps: lost detail cannot be restored, and the result is a transcode. `-v` and the reports show the reason for each action, and a best-copy verdict (Best available likely, Low-bitrate encode, Lossy or band-limited source, Undetermined).
 
-Flags note things that never change the score, for example `mono_content`, `short_track`, `low_sample_rate`, `unknown_encoder`, `cover_art_large` or `different_masters`. They appear in the `flags` column of the CSV and in the HTML details.
+Flags note things that never change the score, for example `mono_content`, `short_track`, `loud_track`, `quiet_track`, `very_quiet_track`, `no_replaygain`, `gain_mismatch` (stored ReplayGain more than 3 dB off), `low_sample_rate`, `unknown_encoder`, `cover_art_large` or `different_masters`. They appear in the `flags` column of the CSV and in the HTML details.
+
+The Level column and the `Loudness:` summary line tell you which tracks will sound much louder or quieter than the rest on a player without ReplayGain, such as most car stereos: `loud` above -9 LUFS, `quiet` below -18 LUFS, `very quiet` below -30 LUFS (blank in between). The limits are in the profile's `[advice]` table. The level never changes the score.
+
+The screen table shows each track's integrated loudness (LUFS) and the ReplayGain 2.0 track gain qctrack measures (RG, `-18 - LUFS`). `-v`, the CSV, JSON and HTML reports add the track peak and the gain already stored in the tags, so you can check them against your tagger. qctrack never writes tags; use a tagger such as `rsgain` for that. Values written by ReplayGain 1.0 tools, such as Quod Libet's plugin, usually differ by up to about 2 dB, which is why only a gap above 3 dB is flagged.
 
 `compare` and `--duplicates` rank copies by integrity first, then authenticity, then how high the content reaches and the bitrate, then mastering. Differences too small to matter (under 1 kHz of bandwidth or 10 mastering points) count as equal, and the result says "Equivalent". It also warns when the copies look like different masters or different tracks.
 

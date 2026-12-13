@@ -10,11 +10,12 @@ from qctrack.core.mp3scan import Mp3Mode, Mp3Scan
 from qctrack.core.pcm import ChannelResult, ClippingResult
 from qctrack.core.profile import Profile, load_default, load_profile
 from qctrack.core.scoring import score_track
-from qctrack.core.tags import TagInfo
+from qctrack.core.tags import StoredGain, TagInfo
 from test_factors import declared, lame, mp3, pcm, spectrum
 
 P = load_default()
-TAGS = TagInfo(formats=["ID3v2.4"], title="t")
+# pcm() measures -14 LUFS, so the matching ReplayGain 2.0 track gain is -4 dB.
+TAGS = TagInfo(formats=["ID3v2.4"], title="t", gains=[StoredGain("ID3v2 TXXX", "track", -4.0, 0.7)])
 
 
 def advice(scan: Mp3Scan, profile: Profile = P, tags: TagInfo = TAGS, **kw: object) -> Advice:
@@ -91,6 +92,57 @@ def test_flags() -> None:
     big = mp3(metadata_bytes={"ID3v2": 2_000_000})
     assert "cover_art_large" in advice(big).flags
     assert advice(mp3()).flags == ()  # nothing to report on a clean, long, tagged file
+
+
+def test_loudness_level_flags_never_change_the_score() -> None:
+    def at(lufs: float, profile: Profile = P) -> Advice:
+        peak = min(lufs + 10, -1.0)
+        loud = [LoudnessResult(2, 44100, 1000, peak, peak, lufs, 8.0)]
+        return advice(mp3(), profile, loudness=loud)
+
+    def level(lufs: float, profile: Profile = P) -> list[str]:
+        return [f for f in at(lufs, profile).flags if f.endswith("_track")]
+
+    assert level(-9.0) == [] and level(-18.0) == []  # the range includes both ends
+    assert level(-8.9) == ["loud_track"]
+    assert level(-18.1) == ["quiet_track"]
+    assert level(-29.9) == ["quiet_track"]
+    assert level(-30.1) == ["very_quiet_track"]
+    assert level(float("-inf")) == ["very_quiet_track"]  # silence
+    assert "_track" not in "".join(advice(mp3(), loudness=[]).flags)  # quick scan: no level
+    # Reported only: F2.09 has weight 0, so a loud or quiet master scores like a normal one.
+    assert at(-8.0).action is at(-25.0).action is at(-12.0).action is Action.KEEP
+
+
+def test_loudness_range_comes_from_the_profile(tmp_path: Path) -> None:
+    path = tmp_path / "p.toml"
+    path.write_text("[advice]\nloud_above_lufs = -12\nquiet_below_lufs = -14\n")
+    custom = load_profile(path)
+    loud = [LoudnessResult(2, 44100, 1000, -3.0, -2.0, -11.0, 8.0)]
+    assert "loud_track" in advice(mp3(), custom, loudness=loud).flags
+    assert "loud_track" not in advice(mp3(), loudness=loud).flags
+
+
+def test_f209_has_no_weight_in_the_default_profile() -> None:
+    assert P.factors["F2.09"] == 0
+
+
+def test_replaygain_flags() -> None:
+    def tagged(*gains: StoredGain) -> TagInfo:
+        return TagInfo(formats=["ID3v2.4"], title="t", gains=list(gains))
+
+    def flags(tags: TagInfo, **kw: object) -> tuple[str, ...]:
+        return advice(mp3(), tags=tags, **kw).flags
+
+    assert "no_replaygain" in flags(tagged())
+    # Album gain alone, or a LAME header gain, is not a track gain a player would use.
+    assert "no_replaygain" in flags(tagged(StoredGain("ID3v2 TXXX", "album", -4.0)))
+    # Within the room left for ReplayGain 1.0 tools (Quod Libet): no flag.
+    assert flags(tagged(StoredGain("APEv2", "track", -6.9))) == ()
+    assert flags(tagged(StoredGain("APEv2", "track", -7.1))) == ("gain_mismatch",)
+    assert flags(tagged(StoredGain("APEv2", "track", 0.0))) == ("gain_mismatch",)
+    # Nothing measured (quick scan) or silence: nothing to compare against.
+    assert flags(tagged(StoredGain("APEv2", "track", 9.0)), loudness=[]) == ()
 
 
 def test_action_priorities() -> None:

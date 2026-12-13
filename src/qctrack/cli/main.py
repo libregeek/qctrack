@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import math
 import os
 import shutil
 import sys
@@ -23,10 +24,12 @@ from qctrack.cli.progress import Progress
 from qctrack.cli.style import RATING_STYLE, Painter, should_color
 from qctrack.cli.table import format_table
 from qctrack.cli.workers import DEFAULT_MEMORY_MB, DEFAULT_TIMEOUT_S, WorkerPool
+from qctrack.core.advice import Level, level_from_flags
 from qctrack.core.analyze import Measured, TrackReport, score_measured
 from qctrack.core.cache import CacheError, ResultCache, file_key
 from qctrack.core.copies import CopyGroup, apply_groups, find_duplicates, rank
 from qctrack.core.detect import Detection, Format
+from qctrack.core.factors import TrackMeasurements
 from qctrack.core.mp3scan import Mp3Scan
 from qctrack.core.oggscan import OggScan
 from qctrack.core.profile import (
@@ -35,6 +38,12 @@ from qctrack.core.profile import (
     default_profile_text,
     load_profile,
     resolve_profile,
+)
+from qctrack.core.replaygain import (
+    REFERENCE_LUFS,
+    gain_mismatch,
+    stored_track_gain,
+    track_gain,
 )
 from qctrack.core.scoring import Status, gate_legend
 from qctrack.core.storage import classify, default_jobs
@@ -290,6 +299,28 @@ def _tag_lines(t: TagInfo, lame_gain: list[StoredGain]) -> list[str]:
     return lines
 
 
+def _loudness_lines(m: TrackMeasurements, tags: TagInfo, level: Level | None) -> list[str]:
+    """Integrated loudness and the ReplayGain 2.0 track values qctrack measured, next to the
+    stored track gain (nothing is written to the file)."""
+    lufs = m.integrated_lufs
+    if lufs is None:
+        return ["loudness: not measured (quick scan)"]
+    lines = [f"loudness: {_lufs_cell(lufs)} LUFS" if math.isfinite(lufs) else "loudness: silent"]
+    if level is not None and level is not Level.OK and math.isfinite(lufs):
+        lines[0] += f" ({level.value} for players without ReplayGain)"
+    rg = track_gain(m)
+    if rg is not None:
+        lines.append(
+            f"  ReplayGain 2.0 (measured, {REFERENCE_LUFS:g} LUFS reference): "
+            f"track gain {rg.gain_db:+.2f} dB, peak {rg.peak:.6f}"
+        )
+    stored = stored_track_gain(tags)
+    diff = gain_mismatch(rg, stored)
+    if stored is not None and diff is not None:
+        lines.append(f"  stored track gain ({stored.source}) differs by {diff:+.2f} dB")
+    return lines
+
+
 def _factor_lines(report: TrackReport, paint: Painter) -> list[str]:
     lines = [paint("factors:", "bold")]
     for f in report.factors:
@@ -310,12 +341,21 @@ def _factor_lines(report: TrackReport, paint: Painter) -> list[str]:
 
 
 def _table_row(report: TrackReport) -> tuple[list[str], str, str]:
-    """Table cells (file, album, title, bitrate, score, rating, action, gates), a note for the Notes
-    column, and a tone (the rating letter, or ``error``/``unsupported``/``unscored``)."""
+    """Table cells (file, album, title, bitrate, loudness, level, ReplayGain, score, rating,
+    action, gates), a note for the Notes column, and a tone (the rating letter, or ``error``,
+    ``unsupported`` or ``unscored``)."""
     s = report.score
     tags = report.tags
-    kbps = report.measurements.bitrate_kbps if report.measurements else None
+    m = report.measurements
+    kbps = m.bitrate_kbps if m else None
     head = [str(report.path), tags.album, tags.title, f"{kbps:.0f}" if kbps is not None else ""]
+    rg = track_gain(m) if m else None
+    level = _level(report)
+    head += [
+        _lufs_cell(m.integrated_lufs if m else None),
+        level.value if level is not None and level is not Level.OK else "",
+        f"{rg.gain_db:+.1f}" if rg else "",
+    ]
     if s.status is Status.ERROR:
         return [*head, "-", "Error", "", ""], report.message, "error"
     if s.status is Status.UNSUPPORTED:
@@ -329,13 +369,33 @@ def _table_row(report: TrackReport) -> tuple[list[str], str, str]:
     return [*head, f"{s.final_score:.1f}", rating, action, ";".join(s.gates)], "", s.rating
 
 
-_FILE, _KBPS, _SCORE, _RATING, _ACTION, _GATES, _NOTES = 0, 3, 4, 5, 6, 7, 8
+def _lufs_cell(lufs: float | None) -> str:
+    """Integrated loudness to one decimal; ``silent`` when nothing passes the gate, empty
+    when not measured (quick scan, Unsupported, Error)."""
+    if lufs is None:
+        return ""
+    return f"{lufs:.1f}" if math.isfinite(lufs) else "silent"
+
+
+_FILE = 0
+_KBPS, _LUFS, _LEVEL, _RG, _SCORE, _RATING, _ACTION, _GATES, _NOTES = range(3, 12)
+
+
+def _level(report: TrackReport) -> Level | None:
+    """Loudness level from the advice flags; None when not measured."""
+    m = report.measurements
+    if m is None or m.integrated_lufs is None or report.advice is None:
+        return None
+    return level_from_flags(report.advice.flags)
 
 
 def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
     rows, notes, tones = zip(*(_table_row(r) for r in reports), strict=True)
-    headers = ["File", "Album", "Title", "kbps", "Score", "Rating", "Action", "Gates"]
+    headers = ["File", "Album", "Title", "kbps", "LUFS", "Level", "RG", "Score", "Rating"]
+    headers += ["Action", "Gates"]
     table = [list(r) for r in rows]
+    flags = [r.advice.flags if r.advice is not None else () for r in reports]
+    off_level = [_level(r) not in (None, Level.OK) for r in reports]
     if any(notes):
         headers.append("Notes")
         table = [[*r, n] for r, n in zip(table, notes, strict=True)]
@@ -357,6 +417,10 @@ def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
             if tone in RATING_STYLE:
                 return paint.rating(text, tone)
             return paint(text, "red") if tone == "error" else paint(text, "cyan")
+        if col in (_LUFS, _LEVEL) and off_level[row]:
+            return paint(text, "yellow")
+        if col == _RG and "gain_mismatch" in flags[row]:
+            return paint(text, "yellow")
         if col == _GATES:
             return paint(text, "yellow")
         if col == _ACTION:
@@ -370,7 +434,7 @@ def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
     for line in format_table(
         headers,
         table,
-        right=[_KBPS, _SCORE],
+        right=[_KBPS, _LUFS, _RG, _SCORE],
         shrink=shrink,
         keep_end=[0],
         max_width=width,
@@ -417,6 +481,28 @@ def _summary(reports: Sequence[TrackReport], paint: Painter | None = None) -> st
     return f"{line}\n{paint('Actions:', 'bold')} {listed}"
 
 
+def _loudness_summary(
+    reports: Sequence[TrackReport], profile: Profile, paint: Painter
+) -> str | None:
+    """How many tracks sit inside the profile's loudness range; None when none was measured."""
+    levels = Counter(lv for r in reports if (lv := _level(r)) is not None)
+    if not levels:
+        return None
+    a = profile.advice
+    lo, hi = float(a["quiet_below_lufs"]), float(a["loud_above_lufs"])
+    very = float(a["very_quiet_below_lufs"])
+    parts = [f"{levels[Level.OK]} within {lo:g} to {hi:g} LUFS"]
+    for level, limit in (
+        (Level.LOUD, f"above {hi:g}"),
+        (Level.QUIET, f"{very:g} to {lo:g}"),
+        (Level.VERY_QUIET, f"below {very:g}, or silent"),
+    ):
+        if levels[level]:
+            text = f"{level.value} {levels[level]} ({limit})"
+            parts.append(paint(text, "yellow"))
+    return f"{paint('Loudness:', 'bold')} " + ", ".join(parts)
+
+
 def _legend(reports: Sequence[TrackReport], profile: Profile, paint: Painter) -> str | None:
     """A line explaining the gates that appear in ``reports``; None when there are none."""
     used = sorted({g for r in reports for g in r.score.gates})
@@ -456,7 +542,8 @@ def _print_details(report: TrackReport, paint: Painter) -> None:
     else:
         assert m.ogg is not None
         lines, lame_gain = _ogg_lines(m.ogg), []
-    lines += _tag_lines(report.tags, lame_gain) + _factor_lines(report, paint)
+    lines += _tag_lines(report.tags, lame_gain) + _loudness_lines(m, report.tags, _level(report))
+    lines += _factor_lines(report, paint)
     print(paint(str(report.path), "bold"))
     for line in lines:
         print(f"    {line}")
@@ -517,6 +604,9 @@ def _print_screen(
         for report in reports:
             _print_details(report, paint)
     print(_summary(reports, paint))
+    loudness = _loudness_summary(reports, profile, paint)
+    if loudness:
+        print(loudness)
     legend = _legend(reports, profile, paint)
     if legend:
         print(legend)

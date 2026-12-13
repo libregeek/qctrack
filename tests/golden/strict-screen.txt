@@ -1,14 +1,15 @@
-File                     Album   Title                   kbps  Score  Rating       Action                 Gates  Notes
------------------------  ------  ----------------------  ----  -----  -----------  ---------------------  -----  ----------------------------------
-/golden/lib/cut.mp3                                       128   39.0  F            Replace: damaged       G2
-/golden/lib/fake320.mp3  Golden  Band-limited, "quoted"   320   49.0  F            Replace: lossy source  G4
-/golden/lib/genuine.mp3  Golden  Genuine                  320  100.0  A            Keep
-/golden/lib/junk.mp3                                               -  Unsupported                         G1     unknown format
-/golden/lib/other.opus                                             -  Unsupported                         G1     Opus; supported in a later release
-/golden/lib/silence.mp3                                   128   96.9  A*           Undetermined           G5
-/golden/lib/vorbis.ogg           =formula                 178  100.0  A            Keep
+File                     Album   Title                   kbps    LUFS  Level         RG  Score  Rating       Action                 Gates  Notes
+-----------------------  ------  ----------------------  ----  ------  ----------  ----  -----  -----------  ---------------------  -----  ----------------------------------
+/golden/lib/cut.mp3                                       128   -13.4              -4.6   39.0  F            Replace: damaged       G2
+/golden/lib/fake320.mp3  Golden  Band-limited, "quoted"   320   -13.0              -5.0   49.0  F            Replace: lossy source  G4
+/golden/lib/genuine.mp3  Golden  Genuine                  320   -12.9              -5.1  100.0  A            Keep
+/golden/lib/junk.mp3                                                                         -  Unsupported                         G1     unknown format
+/golden/lib/other.opus                                                                       -  Unsupported                         G1     Opus; supported in a later release
+/golden/lib/silence.mp3                                   128  silent  very quiet         96.9  A*           Undetermined           G5
+/golden/lib/vorbis.ogg           =formula                 178   -12.9              -5.1  100.0  A            Keep
 * provisional: less than the required share of the weight was evaluated
 
 7 files: A 3, B 0, C 0, D 0, F 2; provisional 1, unsupported 2, errors 0
 Actions: Replace: damaged 1, Replace: lossy source 1, Undetermined 1, Keep 2
+Loudness: 4 within -18 to -9 LUFS, very quiet 1 (below -30, or silent)
 Gates: G1 format not supported yet, not scored; G2 broken or truncated stream, capped at 39; G4 content consistent with a lower-quality or band-limited source, capped at 49; G5 under 70% of the weight evaluated, rating provisional

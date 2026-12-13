@@ -181,11 +181,14 @@ def test_scan_prints_an_aligned_table_and_a_summary(
     assert main(["scan", str(library)]) == 1  # the opus and the fake mp3 are Unsupported
     lines = capsys.readouterr().out.splitlines()
     header, rule, *rest = lines
-    assert header.split()[:8] == [
+    assert header.split()[:11] == [
         "File",
         "Album",
         "Title",
         "kbps",
+        "LUFS",
+        "Level",
+        "RG",
         "Score",
         "Rating",
         "Action",
@@ -200,10 +203,17 @@ def test_scan_prints_an_aligned_table_and_a_summary(
     end = header.index("Score") + len("Score")
     by_name = {Path(r.split()[0]).name: r for r in rows}
     assert by_name["a.mp3"][end - 4 : end].strip().replace(".", "").isdigit()
+    lufs = header.index("LUFS")
+    assert float(by_name["a.mp3"][lufs - 2 : lufs + 4]) < 0  # integrated loudness, LUFS
+    assert by_name["o.opus"][lufs - 2 : lufs + 4].strip() == ""  # not measured
+    rg = header.index("RG") + 2  # right-aligned under the header
+    lufs_value = float(by_name["a.mp3"][lufs - 2 : lufs + 4])
+    assert float(by_name["a.mp3"][rg - 6 : rg]) == pytest.approx(-18 - lufs_value, abs=0.11)
     assert "Unsupported" in by_name["o.opus"] and "Notes" in header
     assert "Opus" in by_name["o.opus"]
-    assert lines[-3].startswith("6 files:") and "unsupported 2" in lines[-3]
-    assert lines[-2].startswith("Actions: ") and "Replace: lossy source 1" in lines[-2]
+    assert lines[-4].startswith("6 files:") and "unsupported 2" in lines[-4]
+    assert lines[-3].startswith("Actions: ") and "Replace: lossy source 1" in lines[-3]
+    assert lines[-2].startswith("Loudness: ") and "within -18 to -9 LUFS" in lines[-2]
     assert lines[-1].startswith("Gates: G1 ")
 
 
@@ -212,8 +222,9 @@ def test_scan_exit_code_is_zero_when_everything_is_analysed(
 ) -> None:
     assert main(["scan", str(library / "a.mp3"), str(library / "v.ogg")]) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[-2].startswith("2 files:") and "Notes" not in out
-    assert out.splitlines()[-1] == "Actions: Keep 2"
+    assert out.splitlines()[-3].startswith("2 files:") and "Notes" not in out
+    assert out.splitlines()[-2] == "Actions: Keep 2"
+    assert out.splitlines()[-1].startswith("Loudness: ")
 
 
 def test_verbose_lists_every_factor(library: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -251,7 +262,8 @@ def test_legend_follows_the_summary_and_explains_only_the_gates_shown(
 ) -> None:
     main(["scan", str(library)])  # has Unsupported files (G1) and a band-limited 320 (G4)
     lines = capsys.readouterr().out.splitlines()
-    assert lines[-3].startswith("6 files:") and lines[-2].startswith("Actions: ")
+    assert lines[-4].startswith("6 files:") and lines[-3].startswith("Actions: ")
+    assert lines[-2].startswith("Loudness: ")
     legend = lines[-1]
     assert legend.startswith("Gates: G1 format not supported yet, not scored; G4 ")
     assert "sets the best-copy verdict" in legend and "capped" not in legend
@@ -261,8 +273,8 @@ def test_legend_follows_the_summary_and_explains_only_the_gates_shown(
 def test_no_legend_when_no_gate_applies(library: Path, capsys: pytest.CaptureFixture[str]) -> None:
     main(["scan", str(library / "a.mp3")])
     out = capsys.readouterr().out
-    assert "Gates:" not in out and out.splitlines()[-2].startswith("1 files:")
-    assert out.splitlines()[-1] == "Actions: Keep 1"
+    assert "Gates:" not in out and out.splitlines()[-3].startswith("1 files:")
+    assert out.splitlines()[-2] == "Actions: Keep 1"
 
 
 def test_legend_uses_the_caps_of_the_active_profile(

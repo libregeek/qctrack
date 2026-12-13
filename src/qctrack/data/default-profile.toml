@@ -2,9 +2,10 @@
 # Copy it (`qctrack profile show-default > my-profile.toml`), edit it, then pass
 # `--profile my-profile.toml` or save it as ~/.config/qctrack/profile.toml.
 # A profile may override only some values; anything omitted falls back to this file.
-# Weights and advice thresholds of version 2.0 are proposals awaiting approval (T17).
+# Weights and advice thresholds of version 2.x are proposals awaiting approval (T17).
+# 2.1: F2.09 weight 0 (loudness reported, not scored); loudness range in [advice].
 name = "default"
-version = "2.0"
+version = "2.1"
 
 # Weight of each objective in the sound score (requirements 5.2).
 [objectives]
@@ -42,7 +43,8 @@ O4 = 20  # Mastering: F2.07-F2.10; set to 0 to leave mastering out of the score
 # O4 Mastering (IDs unchanged: these factors moved from O2)
 "F2.07" = 40  # Clipping
 "F2.08" = 15  # Peak & true peak
-"F2.09" = 15  # Integrated loudness, scored only at the loud extreme
+"F2.09" = 0   # Integrated loudness: reported only; a loud master's damage is scored by
+              # F2.07, F2.08 and F2.10, and players with ReplayGain turn it down anyway
 "F2.10" = 30  # Dynamic range: peak-to-loudness ratio
 # O3 Bandwidth & authenticity: the other factors are evidence for the best-copy verdict
 "F3.01" = 100 # Measured spectral cutoff
@@ -103,3 +105,9 @@ equivalent_cutoff_hz = 1000   # compare: smaller cutoff differences count as equ
 equivalent_mastering = 10     # compare: smaller O4 differences count as equal
 rank_by_mastering = true      # compare: false skips the mastering step
 duplicate_duration_s = 2      # --duplicates: largest duration difference in a group
+# Loudness check for players without ReplayGain (car stereos, many portable players).
+# Tracks inside the range play within 9 dB of each other; outside it, flag loud_track or
+# quiet_track. Below very_quiet_below_lufs (or silent): very_quiet_track. No score change.
+loud_above_lufs = -9          # LUFS
+quiet_below_lufs = -18        # LUFS
+very_quiet_below_lufs = -30   # LUFS

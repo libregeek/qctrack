@@ -10,6 +10,7 @@ profile's catalogue, so files from different scans line up.
 from __future__ import annotations
 
 import csv
+import math
 from collections.abc import Iterable
 from datetime import datetime
 from typing import TextIO
@@ -17,9 +18,14 @@ from typing import TextIO
 from qctrack import __version__
 from qctrack.core.analyze import TrackReport
 from qctrack.core.profile import OBJECTIVES, Profile
+from qctrack.core.replaygain import stored_track_gain, track_gain
 
 _IDENTITY = ["album", "title", "artist", "track_number", "file_path", "file_size_bytes"]
 _FORMULA_START = ("=", "+", "-", "@", "−", "\t", "\r")
+#: Loudness and ReplayGain columns, after ``bitrate_kbps``. Their values are numbers that
+#: qctrack formats itself and may be negative, so they skip the formula prefix.
+_LOUDNESS = ["loudness_lufs", "rg_track_gain_db", "rg_track_peak", "rg_stored_track_gain_db"]
+_LOUDNESS_AT = len(_IDENTITY) + 2
 
 
 def safe(text: str) -> str:
@@ -38,7 +44,7 @@ def factor_ids(profile: Profile) -> list[str]:
 
 
 def header(profile: Profile, values: bool = False) -> list[str]:
-    cols = [*_IDENTITY, "codec", "bitrate_kbps", "duration_s", "status"]
+    cols = [*_IDENTITY, "codec", "bitrate_kbps", *_LOUDNESS, "duration_s", "status"]
     for f in factor_ids(profile):
         col = f.replace(".", "_")
         cols.append(f"{col}_score")
@@ -63,6 +69,21 @@ def _flags(r: TrackReport) -> str:
     return ";".join(flags)
 
 
+def _loudness(r: TrackReport) -> list[str]:
+    """Integrated loudness (empty when silent or not measured), the ReplayGain 2.0 track gain
+    and peak qctrack measured, and the track gain stored in the file's tags."""
+    m = r.measurements
+    lufs = m.integrated_lufs if m else None
+    rg = track_gain(m) if m else None
+    stored = stored_track_gain(r.tags) if m else None
+    return [
+        _num(lufs) if lufs is not None and math.isfinite(lufs) else "",
+        f"{rg.gain_db:.2f}" if rg else "",
+        f"{rg.peak:.6f}" if rg else "",
+        f"{stored.gain_db:.2f}" if stored and stored.gain_db is not None else "",
+    ]
+
+
 def row(r: TrackReport, profile: Profile, analyzed_at: str, values: bool = False) -> list[str]:
     m = r.measurements
     by_factor = {f.factor: f for f in r.factors}
@@ -75,6 +96,7 @@ def row(r: TrackReport, profile: Profile, analyzed_at: str, values: bool = False
         "" if r.size is None else str(r.size),
         r.detection.format.value if r.detection else "",
         _num(m.bitrate_kbps) if m else "",
+        *_loudness(r),
         _num(m.duration_s) if m else "",
         r.score.status.value,
     ]
@@ -100,7 +122,8 @@ def row(r: TrackReport, profile: Profile, analyzed_at: str, values: bool = False
         __version__,
         analyzed_at,
     ]
-    return [safe(c) for c in cells]
+    numeric = range(_LOUDNESS_AT, _LOUDNESS_AT + len(_LOUDNESS))
+    return [c if i in numeric else safe(c) for i, c in enumerate(cells)]
 
 
 def now_iso() -> str:

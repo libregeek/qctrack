@@ -155,7 +155,7 @@ qctrack scan ~/Music --duplicates --html      # group and rank copies across the
 ```
 
 - **REQ-CLI-01 Inputs** `scan` accepts any mix of files and folders. Folders are always scanned recursively. Symbolic links to folders are not followed unless `--follow-links` is given, to avoid loops.
-- **REQ-CLI-02 Screen output (default)** Results are printed on screen: one line per track with file, album, title, average bitrate, sound score, rating, replacement action and gates, followed by a summary of counts per rating and per action, unsupported and errors. The best-copy verdict, the action's reason and the flags appear with `-v` and in the HTML, CSV and JSON reports, to keep the table within a terminal's width.
+- **REQ-CLI-02 Screen output (default)** Results are printed on screen: one line per track with file, album, title, average bitrate, integrated loudness (LUFS), loudness level (section 5.13, blank when inside the range), measured ReplayGain 2.0 track gain (RG), sound score, rating, replacement action and gates, followed by a summary of counts per rating, per action and per loudness level, unsupported and errors. The best-copy verdict, the action's reason and the flags appear with `-v` and in the HTML, CSV and JSON reports, to keep the table within a terminal's width.
 - **REQ-CLI-03 Report files** `--html[=FILE]`, `--csv[=FILE]` and `--json[=FILE]` write report files in any combination, in addition to the screen output. Without a file name they write `report.html`, `report.csv` and `report.json`. A custom name must use the `=` form (`--csv=library.csv`), so an input path is never mistaken for a file name. `--csv=-` writes CSV to standard output, which turns the screen output off.
 - **REQ-CLI-04 Output folder** `-o, --output-dir DIR` sets where default-named report files are written; the default is the current folder.
 - **REQ-CLI-05 Silent and verbose** `--silent` shows no results or progress on the terminal; errors still go to standard error and the exit code reports the outcome. `-v, --verbose` adds per-factor detail to the screen output.
@@ -252,7 +252,7 @@ Weights are relative points within each objective; they are renormalised over th
 | F2.07 Clipping | O4 | 40 | Numeric |
 | F2.10 Dynamic range | O4 | 30 | Numeric |
 | F2.08 Peak & true peak | O4 | 15 | Numeric |
-| F2.09 Integrated loudness | O4 | 15 | Numeric, scored only at the extremes |
+| F2.09 Integrated loudness | O4 | 0 | Numeric, reported only (profile 2.1); the level check is section 5.13 |
 
 Factor IDs do not change when a factor moves objective: F2.07–F2.10 keep their IDs in O4.
 
@@ -400,10 +400,40 @@ Flags report conditions that are not audible defects. They appear in the `flags`
 | `modified_since_encoding` | LAME music CRC mismatch without mp3gain tags |
 | `low_sample_rate` | Sample rate below 44.1 kHz (F1.03 scores it separately) |
 | `short_track` | Shorter than the minimum duration for spectral and dynamics factors, which become N/A |
+| `loud_track` | Integrated loudness above `advice.loud_above_lufs` (-9 LUFS): noticeably louder than most tracks on a player without ReplayGain (section 5.13) |
+| `quiet_track` | Integrated loudness from `advice.very_quiet_below_lufs` (-30) up to `advice.quiet_below_lufs` (-18 LUFS): noticeably quieter on a player without ReplayGain |
+| `very_quiet_track` | Integrated loudness below -30 LUFS, or silent: far quieter than any normal master, which points to a wrong gain, a bad rip or a near-silent file |
+| `no_replaygain` | No ReplayGain track gain stored in an ID3v2, APEv2 or Vorbis comment tag (a gain in the LAME header does not count) |
+| `gain_mismatch` | The stored track gain is more than 3 dB from the one qctrack measures (section 5.12): a stale tag left from before a re-encode or edit, or a wrong one |
 | `cover_art_large` | Embedded cover art above 1 MB |
 | `different_masters` | Set on copies in a group that REQ-CMP-03 judges to be different masters |
 
 - **REQ-FLG-01** A condition that is audible (dead channel, inverted polarity, clipping) is scored by its factor, not reported as a flag only.
+
+### 5.12 ReplayGain
+
+qctrack reports, per track, the ReplayGain 2.0 values a tagger would write, and checks the values already stored. It never writes tags (REQ-ACC-01); to tag files, use a tagger such as `rsgain`. Album gain is not computed.
+
+- **REQ-RG-01** Track gain is `-18 - integrated loudness` (ReplayGain 2.0, reference -18 LUFS), from the loudness measured for F2.09. Track peak is the largest absolute decoded sample, linear, and may exceed 1.0 on loud lossy files. Silent tracks and quick scans have no gain.
+- **REQ-RG-02** The stored track gain is the first one found in an ID3v2 (TXXX or RVA2), APEv2 or Vorbis comment tag. A difference of more than 3 dB from the measured gain sets `gain_mismatch`; no stored track gain sets `no_replaygain`. Neither changes the score.
+- **REQ-RG-03** The screen table shows the measured track gain; `-v` and the reports show the gain, the peak and the stored gain.
+
+The 3 dB margin leaves room for ReplayGain 1.0 tools, whose loudness model differs. On 16 real tracks, Quod Libet's plugin (GStreamer `rganalysis`, ReplayGain 1.0) gave gains between 1.9 dB below and 1.4 dB above qctrack's, and a tag it wrote earlier matched to 0.03 dB. Peaks matched to four decimals below full scale; on MP3, GStreamer's integer decoder output stops Quod Libet's peak at 1.0, where qctrack reports the overshoot (up to 1.32).
+
+### 5.13 Loudness level
+
+Many players apply no ReplayGain (car stereos, many portable players), so a track much louder or quieter than the rest makes the listener reach for the volume. qctrack reports each track's integrated loudness against a range in the profile. The level never changes the sound score: loudness itself is not a defect, and the damage a loud master can carry is scored by F2.07, F2.08 and F2.10. For that reason F2.09 has weight 0 from profile 2.1.
+
+| Level | Integrated loudness (default) | Flag |
+| --- | --- | --- |
+| loud | above -9 LUFS (`advice.loud_above_lufs`) | `loud_track` |
+| (inside the range) | -18 to -9 LUFS | none |
+| quiet | -30 to -18 LUFS (`advice.quiet_below_lufs`) | `quiet_track` |
+| very quiet | below -30 LUFS (`advice.very_quiet_below_lufs`), or silent | `very_quiet_track` |
+
+- **REQ-LVL-01** Tracks inside the default range play within 9 dB of each other. Its centre, about -14 LUFS, is the level most streaming services normalise to; its lower end is the ReplayGain 2.0 reference (-18 LUFS); modern masters louder than -9 LUFS are common and are reported as loud.
+- **REQ-LVL-02** The screen table shows the level in a Level column (blank inside the range) and a `Loudness:` summary line counts tracks per level; `-v` and the HTML details name the level; the CSV, JSON and HTML reports carry the flag. A quick scan has no level.
+- **REQ-LVL-03** A profile may move the three limits; they must stay in order (very quiet < quiet < loud), between -70 and 0 LUFS.
 
 ## 6. Reporting: HTML and CSV
 
@@ -444,6 +474,10 @@ The report is one row per track with identity columns, factor scores, objective 
 | sha256 | 3f1a… | Optional (REQ-ACC-05) |
 | codec | MP3 | MP3, Vorbis, FLAC, Opus |
 | bitrate\_kbps | 256 | Average audio bitrate measured from the stream; empty when not scanned |
+| loudness\_lufs | -16.2 | Integrated loudness; empty when silent or not measured |
+| rg\_track\_gain\_db | 1.80 | Measured ReplayGain 2.0 track gain (section 5.12) |
+| rg\_track\_peak | 0.891251 | Measured track peak, linear |
+| rg\_stored\_track\_gain\_db | 1.95 | Track gain stored in the tags; empty when none |
 | duration\_s | 545.8 |  |
 | status | Scored | Scored, Provisional, Unsupported, Error |
 | F1\_01\_score … F3\_10\_score | 100 | One column per scored factor, 0–100 |
@@ -467,10 +501,10 @@ The report is one row per track with identity columns, factor scores, objective 
 ### 6.4 Sample
 
 ```csv
-album,title,artist,track_number,file_path,codec,bitrate_kbps,duration_s,status,F1_01_score,F2_01_score,F3_01_score,F3_02_score,O1_score,O2_score,O3_score,O4_score,final_score,rating,best_copy,action,gates_applied,coverage_pct,profile
-Kind of Blue,So What,Miles Davis,1,/home/user/Music/Kind of Blue/01 So What.mp3,MP3,256,545.8,Scored,100,100,96,100,94.0,98.5,96.0,90.0,94.9,A,Best available likely,Keep,,100,default@1.0
-Unknown Album,Track 07,,7,/home/user/Downloads/track07.mp3,MP3,320,212.4,Scored,100,100,20,0,81.5,96.0,20.0,85.0,67.4,C,Lossy or band-limited source,Replace: lossy source,G4,100,default@1.0
-,,,,/home/user/Music/podcast.opus,Opus,,1834.0,Unsupported,,,,,,,,,,,,,G1,0,default@1.0
+album,title,artist,track_number,file_path,codec,bitrate_kbps,loudness_lufs,rg_track_gain_db,rg_track_peak,rg_stored_track_gain_db,duration_s,status,F1_01_score,F2_01_score,F3_01_score,F3_02_score,O1_score,O2_score,O3_score,O4_score,final_score,rating,best_copy,action,gates_applied,coverage_pct,profile
+Kind of Blue,So What,Miles Davis,1,/home/user/Music/Kind of Blue/01 So What.mp3,MP3,256,-19.8,1.80,0.891251,1.95,545.8,Scored,100,100,96,100,94.0,98.5,96.0,90.0,94.9,A,Best available likely,Keep,,100,default@1.0
+Unknown Album,Track 07,,7,/home/user/Downloads/track07.mp3,MP3,320,-9.4,-8.60,1.122018,,212.4,Scored,100,100,20,0,81.5,96.0,20.0,85.0,67.4,C,Lossy or band-limited source,Replace: lossy source,G4,100,default@1.0
+,,,,/home/user/Music/podcast.opus,Opus,,,,,,1834.0,Unsupported,,,,,,,,,,,,,G1,0,default@1.0
 ```
 
 Row 2 shows a 320 kbps file whose content stops near 16 kHz behind a steep wall. Its narrow bandwidth lowers the sound score to C, and gate G4 sets the best-copy verdict, so the advice is to replace it from a different source.

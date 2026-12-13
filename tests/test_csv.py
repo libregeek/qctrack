@@ -35,7 +35,17 @@ def library(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "-metadata",
         "track=3",
     )
-    encode(root / "b.ogg", "-c:a", "libvorbis", "-q:a", "5", "-metadata", "title=+1+1")
+    encode(
+        root / "b.ogg",
+        "-c:a",
+        "libvorbis",
+        "-q:a",
+        "5",
+        "-metadata",
+        "title=+1+1",
+        "-metadata",
+        "REPLAYGAIN_TRACK_GAIN=+20.00 dB",  # far from the truth: gain_mismatch
+    )
     encode(root / "c.flac", "-c:a", "flac")
     (root / "junk.mp3").write_bytes(b"not audio" * 100)
     return root
@@ -139,7 +149,7 @@ def test_numbers_use_a_dot_and_timestamps_are_iso_with_zone(
     assert int(row["file_size_bytes"]) == (library / "a.mp3").stat().st_size
     stamp = row["analyzed_at"]
     assert stamp[10] == "T" and (stamp[-6] in "+-") and stamp[-3] == ":"
-    assert row["profile"] == "default@2.0"
+    assert row["profile"] == "default@2.1"
     # a.mp3 in this library is a genuine 192 kbps encode.
     assert (row["best_copy"], row["action"], row["action_reason"]) == (
         "Low-bitrate encode",
@@ -148,6 +158,21 @@ def test_numbers_use_a_dot_and_timestamps_are_iso_with_zone(
     )
     assert row["O4_score"] != ""
     assert row["analyzer_version"]
+
+
+def test_loudness_and_replaygain_columns(library: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    rows = {Path(r["file_path"]).name: r for r in run_csv([str(library)], capsys)}
+    a, b = rows["a.mp3"], rows["b.ogg"]
+    lufs = float(a["loudness_lufs"])  # a negative number, without the formula prefix
+    assert -40 < lufs < 0
+    assert float(a["rg_track_gain_db"]) == pytest.approx(-18 - lufs, abs=0.06)
+    assert 0 < float(a["rg_track_peak"]) < 2
+    assert a["rg_stored_track_gain_db"] == ""
+    assert "no_replaygain" in a["flags"].split(";")
+    assert b["rg_stored_track_gain_db"] == "20.00"
+    assert "gain_mismatch" in b["flags"].split(";")
+    flac = rows["c.flac"]
+    assert all(flac[k] == "" for k in ("loudness_lufs", "rg_track_gain_db", "rg_track_peak"))
 
 
 def test_value_columns_are_optional(library: Path, capsys: pytest.CaptureFixture[str]) -> None:

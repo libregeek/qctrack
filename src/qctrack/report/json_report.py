@@ -23,6 +23,7 @@ from qctrack import __version__
 from qctrack.core.analyze import Measured, TrackReport
 from qctrack.core.codec import measured_from_data, measured_to_data, profile_to_data
 from qctrack.core.profile import Profile
+from qctrack.core.replaygain import stored_track_gain, track_gain
 from qctrack.core.scoring import FactorResult
 
 FORMAT = "qctrack-report"
@@ -54,6 +55,23 @@ def _factor(f: FactorResult) -> dict[str, Any]:
     }
 
 
+def _replaygain(r: TrackReport) -> dict[str, Any] | None:
+    """ReplayGain 2.0 track values qctrack measured, and the stored track gain if any."""
+    m = r.measurements
+    if m is None:
+        return None
+    rg = track_gain(m)
+    stored = stored_track_gain(r.tags)
+    lufs = m.integrated_lufs
+    return {
+        "loudness_lufs": lufs if lufs is not None and math.isfinite(lufs) else None,
+        "track_gain_db": rg.gain_db if rg else None,
+        "track_peak": rg.peak if rg else None,
+        "stored_track_gain_db": stored.gain_db if stored else None,
+        "stored_source": stored.source if stored else None,
+    }
+
+
 def track_data(r: TrackReport) -> dict[str, Any]:
     s = r.score
     return {
@@ -65,6 +83,7 @@ def track_data(r: TrackReport) -> dict[str, Any]:
         "action": r.advice.action.value if r.advice else None,
         "action_reason": r.advice.reason if r.advice else None,
         "flags": list(r.advice.flags) if r.advice else [],
+        "replaygain": _replaygain(r),
         "copy_group": r.copy_group,
         "copy_rank": r.copy_rank,
         "copy_note": r.copy_note,

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -21,10 +22,11 @@ from typing import Any, TextIO
 import jinja2
 
 from qctrack import __version__
-from qctrack.core.advice import Action
+from qctrack.core.advice import Action, Level, level_from_flags
 from qctrack.core.analyze import TrackReport
 from qctrack.core.catalogue import FACTORS, OBJECTIVE_NAMES
 from qctrack.core.profile import OBJECTIVES, Profile
+from qctrack.core.replaygain import stored_track_gain, track_gain
 from qctrack.core.scoring import Status, gate_legend
 from qctrack.core.spectrogram import row_fraction
 
@@ -82,6 +84,26 @@ ACTION_CLASS = {
 
 def _num(value: float | None) -> str:
     return "" if value is None else f"{round(value, 1):g}"
+
+
+def _loudness_note(r: TrackReport) -> str:
+    """One line for the detail section: loudness, measured ReplayGain 2.0 and stored gain."""
+    m = r.measurements
+    lufs = m.integrated_lufs if m else None
+    if m is None or lufs is None:
+        return ""
+    if not math.isfinite(lufs):
+        return "loudness: silent"
+    parts = [f"loudness {lufs:.1f} LUFS"]
+    level = level_from_flags(r.advice.flags) if r.advice else None
+    if level is not None and level is not Level.OK:
+        parts[0] += f" ({level.value} for players without ReplayGain)"
+    if (rg := track_gain(m)) is not None:
+        parts.append(f"ReplayGain 2.0 track gain {rg.gain_db:+.2f} dB, peak {rg.peak:.6f}")
+    stored = stored_track_gain(r.tags)
+    if stored is not None and stored.gain_db is not None:
+        parts.append(f"stored track gain {stored.gain_db:+.2f} dB ({stored.source})")
+    return " · ".join(parts)
 
 
 def _row(i: int, r: TrackReport) -> Row:
@@ -172,6 +194,8 @@ def _detail(r: TrackReport, spectrograms: bool = False) -> dict[str, Any]:
         d["dur"] = _num(m.duration_s)
     if r.size is not None:
         d["size"] = r.size
+    if m is not None and (rg := _loudness_note(r)):
+        d["rg"] = rg
     if r.tags.problems:
         d["tags"] = r.tags.problems
     if r.advice is not None:

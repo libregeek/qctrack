@@ -469,7 +469,7 @@ Over-compression and level consistency.
 - **Priority:** MVP
 - **Reference:** libebur128, rsgain
 - **Method:** EBU R128 / ITU-R BS.1770 gated loudness.
-- **Thresholds:** Scored only at the loud extreme, on the profile curve: −9 LUFS or quieter scores 100, −7 LUFS 50, −5 LUFS or louder 0 (heavily limited). Quiet files are not penalised; silence is left out (finding L2).
+- **Thresholds:** Reported only (weight 0 from profile 2.1): a loud master's damage is scored by F2.07, F2.08 and F2.10. The curve is kept for a profile that gives F2.09 weight: −9 LUFS or quieter scores 100, −7 LUFS 50, −5 LUFS or louder 0. The level check for players without ReplayGain (loud above −9, quiet below −18, very quiet below −30 LUFS) is a flag, requirements 5.13. Silence is left out (finding L2).
 
 | Format | Applies | Format-specific method | Format-specific thresholds |
 | --- | --- | --- | --- |

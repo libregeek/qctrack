@@ -31,6 +31,9 @@ ADVICE_KEYS: dict[str, tuple[float, float | None] | None] = {
     "equivalent_mastering": (0, 100),
     "rank_by_mastering": None,
     "duplicate_duration_s": (0, None),
+    "loud_above_lufs": (-70, 0),
+    "quiet_below_lufs": (-70, 0),
+    "very_quiet_below_lufs": (-70, 0),
 }
 RATING_KEYS = ("A", "B", "C", "D")
 _TOP_LEVEL = (
@@ -275,6 +278,16 @@ def _check_merged(source: str, user_text: str, merged: Mapping[str, Any]) -> Non
             )
     if values[-1] <= 0:
         raise c.fail(("ratings", "D"), "ratings.D: must be above 0 (F covers the rest)")
+    advice = merged["advice"]
+    levels = ("very_quiet_below_lufs", "quiet_below_lufs", "loud_above_lufs")
+    for lo_key, hi_key in zip(levels, levels[1:], strict=False):
+        if advice[lo_key] >= advice[hi_key]:
+            bad = ("advice", lo_key) if ("advice", lo_key) in c.lines else ("advice", hi_key)
+            raise c.fail(
+                bad,
+                f"advice.{lo_key} ({advice[lo_key]:g}) must be below "
+                f"advice.{hi_key} ({advice[hi_key]:g})",
+            )
     if sum(merged["objectives"].values()) <= 0:
         raise c.fail(("objectives",), "objectives: at least one weight must be above 0")
 

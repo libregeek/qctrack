@@ -17,6 +17,7 @@ from qctrack.core.detect import Format
 from qctrack.core.factors import TrackMeasurements, mp3_claim
 from qctrack.core.mp3scan import Mp3Mode
 from qctrack.core.profile import Profile
+from qctrack.core.replaygain import GAIN_MISMATCH_DB, gain_mismatch, stored_track_gain, track_gain
 from qctrack.core.scoring import FactorResult, TrackScore
 from qctrack.core.tags import TagInfo
 
@@ -26,6 +27,51 @@ SHORT_TRACK_S = 30.0
 #: Tag bytes above this are flagged as large embedded art (``cover_art_large``).
 LARGE_ART_BYTES = 1_000_000
 _LAME_STRINGS = ("LAME", "L3.", "Lavc", "Lavf")
+
+
+class Level(enum.Enum):
+    """Integrated loudness against the profile's range (``[advice]`` *_lufs keys), for
+    players without ReplayGain. Each level but OK has a flag."""
+
+    LOUD = "loud"
+    OK = "ok"
+    QUIET = "quiet"
+    #: Also silence, where nothing passes the loudness gate.
+    VERY_QUIET = "very quiet"
+
+    @property
+    def flag(self) -> str | None:
+        return _LEVEL_FLAGS.get(self)
+
+
+_LEVEL_FLAGS = {
+    Level.LOUD: "loud_track",
+    Level.QUIET: "quiet_track",
+    Level.VERY_QUIET: "very_quiet_track",
+}
+
+
+def loudness_level(m: TrackMeasurements, profile: Profile) -> Level | None:
+    """None when loudness was not measured (quick scan)."""
+    lufs = m.integrated_lufs
+    if lufs is None:
+        return None
+    a = profile.advice
+    if lufs > float(a["loud_above_lufs"]):
+        return Level.LOUD
+    if lufs < float(a["very_quiet_below_lufs"]):
+        return Level.VERY_QUIET
+    if lufs < float(a["quiet_below_lufs"]):
+        return Level.QUIET
+    return Level.OK
+
+
+def level_from_flags(flags: Sequence[str]) -> Level | None:
+    """The loudness level a set of advice flags records (OK when none is set)."""
+    for level, flag in _LEVEL_FLAGS.items():
+        if flag in flags:
+            return level
+    return Level.OK
 
 
 class BestCopy(enum.Enum):
@@ -69,7 +115,7 @@ def _failed(f: dict[str, FactorResult], factor: str) -> bool:
     return factor in f and f[factor].verdict is Verdict.FAIL
 
 
-def flags_for(m: TrackMeasurements, tags: TagInfo) -> tuple[str, ...]:
+def flags_for(m: TrackMeasurements, tags: TagInfo, profile: Profile) -> tuple[str, ...]:
     """Conditions reported in the ``flags`` column that never change the score (5.11)."""
     out: list[str] = []
     if not tags.formats:
@@ -104,6 +150,16 @@ def flags_for(m: TrackMeasurements, tags: TagInfo) -> tuple[str, ...]:
     duration = m.duration_s
     if duration is not None and 0 < duration < SHORT_TRACK_S:
         out.append("short_track")
+    level = loudness_level(m, profile)
+    if level is not None and level.flag is not None:
+        out.append(level.flag)
+    stored = stored_track_gain(tags)
+    if stored is None:
+        out.append("no_replaygain")
+    else:
+        diff = gain_mismatch(track_gain(m), stored)
+        if diff is not None and abs(diff) > GAIN_MISMATCH_DB:
+            out.append("gain_mismatch")
     tag_bytes = tags.picture_bytes
     if m.mp3 is not None:
         tag_bytes = max(tag_bytes, sum(m.mp3.metadata_bytes.values()))
@@ -165,7 +221,7 @@ def advise(
 ) -> Advice:
     """The verdict, flags, action and reason for one scored track."""
     f = _by_factor(factors)
-    flags = flags_for(m, tags)
+    flags = flags_for(m, tags, profile)
     verdict = best_copy(m, factors, score)
     damage = _damage(f, score)
     if damage is not None:
@@ -191,7 +247,9 @@ def advise(
             (
                 r
                 for k, r in f.items()
-                if k in ("F2.07", "F2.08", "F2.09", "F2.10") and r.score is not None
+                if k in ("F2.07", "F2.08", "F2.09", "F2.10")
+                and r.score is not None
+                and profile.factors.get(k, 0) > 0
             ),
             key=lambda r: r.score or 0.0,
         )

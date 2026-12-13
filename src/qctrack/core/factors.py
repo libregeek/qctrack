@@ -97,6 +97,14 @@ class TrackMeasurements:
             return self.ogg.average_bitrate_kbps or None
         return None
 
+    @property
+    def integrated_lufs(self) -> float | None:
+        """Integrated loudness in LUFS (the loudest stretch of a chained stream): ``-inf``
+        when nothing passes the gate (silence), ``None`` when not measured (quick scan)."""
+        if not self.loudness:
+            return None
+        return max(r.integrated_lufs for r in self.loudness)
+
 
 def _worst(verdicts: Iterable[Verdict]) -> Verdict:
     return max(verdicts, key=_ORDER.__getitem__)
