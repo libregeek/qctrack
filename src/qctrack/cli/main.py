@@ -366,16 +366,47 @@ def _table_row(report: TrackReport) -> tuple[list[str], str, str]:
         f"{rg.gain_db:+.1f}" if rg else "",
     ]
     if s.status is Status.ERROR:
-        return [*head, "-", "Error", "", ""], report.message, "error"
+        return [*head, "-", "-", "", ""], _short_error(report.message), "error"
     if s.status is Status.UNSUPPORTED:
-        assert report.detection is not None
-        note = describe(report.detection).removeprefix("Unsupported (").removesuffix(")")
-        return [*head, "-", "Unsupported", "", ";".join(s.gates)], note, "unsupported"
+        return [*head, "-", "-", "", ";".join(s.gates)], "unsupported", "unsupported"
     if s.final_score is None or s.rating is None:
-        return [*head, "-", "Unscored", "", ""], "", "unscored"
+        return [*head, "-", "-", "", ""], "unscored", "unscored"
     rating = s.rating + ("*" if s.status is Status.PROVISIONAL else "")
     action = report.advice.action.value if report.advice else ""
     return [*head, f"{s.final_score:.1f}", rating, action, ";".join(s.gates)], "", s.rating
+
+
+#: Short Notes-column labels for error messages, by the start of the message; the full
+#: message is listed under the table (``_note_details``).
+_SHORT_ERRORS = (
+    ("No such file", "no such file"),
+    ("Permission denied", "permission denied"),
+    ("Is a directory", "is a directory"),
+    ("worker crashed", "worker crashed"),
+    ("timed out", "timed out"),
+    ("out of memory", "out of memory"),
+)
+
+
+def _short_error(message: str) -> str:
+    return next((short for start, short in _SHORT_ERRORS if message.startswith(start)), "error")
+
+
+def _note_details(reports: Sequence[TrackReport], paint: Painter) -> list[str]:
+    """One line per file with a note: the format of an Unsupported file, or the full error
+    message. Printed after the gate legend."""
+    lines = []
+    for r in reports:
+        s = r.score
+        if s.status is Status.ERROR:
+            detail = r.message or "could not be analysed"
+            lines.append(f"  {r.path}: {paint(detail, 'red')}")
+        elif s.status is Status.UNSUPPORTED and r.detection is not None:
+            fmt = describe(r.detection).removeprefix("Unsupported (").removesuffix(")")
+            lines.append(f"  {r.path}: {paint('unsupported', 'cyan')}, {fmt}")
+        elif s.status is Status.UNSCORED:
+            lines.append(f"  {r.path}: {paint('unscored', 'cyan')}, no weighted factor evaluated")
+    return [paint("Notes:", "bold"), *lines] if lines else []
 
 
 def _lufs_cell(lufs: float | None) -> str:
@@ -387,7 +418,7 @@ def _lufs_cell(lufs: float | None) -> str:
 
 
 _FILE = 0
-_KBPS, _CHANNELS, _LUFS, _LEVEL, _RG, _SCORE, _RATING, _ACTION, _GATES, _NOTES = range(3, 13)
+_KBPS, _CHANNELS, _LUFS, _LEVEL, _RG, _SCORE, _GRADE, _ACTION, _GATES, _NOTES = range(3, 13)
 
 
 def _bitrate_verdict(report: TrackReport) -> str:
@@ -409,7 +440,7 @@ def _level(report: TrackReport) -> Level | None:
 def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
     rows, notes, tones = zip(*(_table_row(r) for r in reports), strict=True)
     headers = ["File", "Album", "Title", "kbps", "Channels", "LUFS", "Level", "RG", "Score"]
-    headers.append("Rating")
+    headers.append("Grade")
     headers += ["Action", "Gates"]
     table = [list(r) for r in rows]
     flags = [r.advice.flags if r.advice is not None else () for r in reports]
@@ -432,10 +463,8 @@ def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
         if col == _SCORE:
             hue = [c for c in RATING_STYLE.get(tone, ()) if c != "bold"]
             return paint(text, *hue)  # same hue as the rating, but the badge stays bolder
-        if col == _RATING:
-            if tone in RATING_STYLE:
-                return paint.rating(text, tone)
-            return paint(text, "red") if tone == "error" else paint(text, "cyan")
+        if col == _GRADE:
+            return paint.rating(text, tone) if tone in RATING_STYLE else paint(text, "dim")
         if col == _KBPS and bitrate[row]:
             return paint.verdict(text, bitrate[row])
         if col in (_LUFS, _LEVEL) and off_level[row]:
@@ -447,13 +476,13 @@ def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
         if col == _ACTION:
             return paint.action(text)
         if col == _NOTES:
-            return paint(text, "dim")
+            return paint(text, "red") if tone == "error" else paint(text, "cyan")
         return text
 
     width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-    # The file path is never shortened, so it can be copied from the screen; Album, Title
-    # and Notes give up width instead.
-    shrink = [i for i in (1, 2, _NOTES) if i < len(headers)]
+    # The file path is never shortened, so it can be copied from the screen; Album and
+    # Title give up width instead. Notes are short labels; the details follow the table.
+    shrink = [1, 2]
     for line in format_table(
         headers,
         table,
@@ -632,6 +661,8 @@ def _print_screen(
     legend = _legend(reports, profile, paint)
     if legend:
         print(legend)
+    for line in _note_details(reports, paint):
+        print(line)
 
 
 def _scan(args: argparse.Namespace) -> int:

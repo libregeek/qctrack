@@ -118,10 +118,14 @@ def test_scan_reports_failures_as_error_rows_and_finishes_the_rest(
     argv = ["scan", "--timeout", "3", "-j", "2", *map(str, files)]
     assert main(argv) == 1
     out = capsys.readouterr().out
-    rows = {line.split()[0].rsplit("/", 1)[-1]: line for line in out.splitlines() if "mp3" in line}
-    assert "Error" in rows["crash.mp3"] and "SIGSEGV" in rows["crash.mp3"]
-    assert "Error" in rows["hang.mp3"] and "timed out after 3 s" in rows["hang.mp3"]
-    assert "Error" not in rows["a.mp3"] and "Error" not in rows["z.mp3"]
+    table, _, rest = out.partition("\n\n")
+    rows = {ln.split()[0].rsplit("/", 1)[-1]: ln for ln in table.splitlines() if "mp3" in ln}
+    assert rows["crash.mp3"].rstrip().endswith("worker crashed")
+    assert rows["hang.mp3"].rstrip().endswith("timed out")
+    assert "worker" not in rows["a.mp3"] and "timed" not in rows["z.mp3"]
+    # The full messages follow the table.
+    assert f"{files[1]}: worker crashed (SIGSEGV)" in rest
+    assert f"{files[2]}: timed out after 3 s" in rest
     summary = next(line for line in out.splitlines() if line.startswith("4 files:"))
     assert "errors 2" in summary
     assert list(rows) == ["a.mp3", "crash.mp3", "hang.mp3", "z.mp3"]  # input order kept

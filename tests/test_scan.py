@@ -192,7 +192,7 @@ def test_scan_prints_an_aligned_table_and_a_summary(
         "Level",
         "RG",
         "Score",
-        "Rating",
+        "Grade",
         "Action",
         "Gates",
     ]
@@ -211,12 +211,17 @@ def test_scan_prints_an_aligned_table_and_a_summary(
     rg = header.index("RG") + 2  # right-aligned under the header
     lufs_value = float(by_name["a.mp3"][lufs - 2 : lufs + 4])
     assert float(by_name["a.mp3"][rg - 6 : rg]) == pytest.approx(-18 - lufs_value, abs=0.11)
-    assert "Unsupported" in by_name["o.opus"] and "Notes" in header
-    assert "Opus" in by_name["o.opus"]
-    assert lines[-4].startswith("6 files:") and "unsupported 2" in lines[-4]
-    assert lines[-3].startswith("Actions: ") and "Replace: lossy source 1" in lines[-3]
-    assert lines[-2].startswith("Loudness: ") and "within -18 to -9 LUFS" in lines[-2]
-    assert lines[-1].startswith("Gates: G1 ")
+    # Unsupported: a short label in Notes, the format in the details under the table.
+    assert by_name["o.opus"].rstrip().endswith("unsupported") and "Notes" in header
+    assert "Unsupported" not in by_name["o.opus"] and "Opus" not in by_name["o.opus"]
+    assert lines[-7].startswith("6 files:") and "unsupported 2" in lines[-7]
+    assert lines[-6].startswith("Actions: ") and "Replace: lossy source 1" in lines[-6]
+    assert lines[-5].startswith("Loudness: ") and "within -18 to -9 LUFS" in lines[-5]
+    assert lines[-4].startswith("Gates: G1 ")
+    assert lines[-3] == "Notes:"
+    details = dict(ln.strip().rsplit(": ", 1) for ln in lines[-2:])
+    assert details[str(library / "notes.mp3")] == "unsupported, unknown format"
+    assert details[str(library / "o.opus")].startswith("unsupported, Opus")
 
 
 def test_narrow_terminal_shortens_album_and_title_never_the_file(
@@ -285,9 +290,10 @@ def test_legend_follows_the_summary_and_explains_only_the_gates_shown(
 ) -> None:
     main(["scan", str(library)])  # has Unsupported files (G1) and a band-limited 320 (G4)
     lines = capsys.readouterr().out.splitlines()
-    assert lines[-4].startswith("6 files:") and lines[-3].startswith("Actions: ")
-    assert lines[-2].startswith("Loudness: ")
-    legend = lines[-1]
+    assert lines[-7].startswith("6 files:") and lines[-6].startswith("Actions: ")
+    assert lines[-5].startswith("Loudness: ")
+    legend = lines[-4]
+    assert lines[-3] == "Notes:"  # the details of the two Unsupported files follow
     assert legend.startswith("Gates: G1 format not supported yet, not scored; G4 ")
     assert "sets the best-copy verdict" in legend and "capped" not in legend
     assert "G2" not in legend and "G3" not in legend and "G5" not in legend
