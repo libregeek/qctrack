@@ -123,10 +123,26 @@ def test_corrupt_page_counts_as_crc_failure(tmp_path: Path) -> None:
 
 def test_junk_is_unidentified(tmp_path: Path) -> None:
     s = stream(7, (1000, 2000))
-    r = scan_ogg(write(tmp_path, s + b"\x00" * 500))
-    assert r.unidentified_bytes == 500 and r.crc_failures == 0
+    r = scan_ogg(write(tmp_path, s + b"\x13" * 500))
+    assert r.unidentified_bytes == 500 and r.crc_failures == 0 and r.zero_tail_bytes == 0
     r = scan_ogg(write(tmp_path, b"\x01" * 100 + s))
     assert r.unidentified_bytes == 100 and r.pages == 4
+
+
+def test_zero_filled_tail_is_missing_audio_not_junk(tmp_path: Path) -> None:
+    """Space reserved for audio that was never written: zeros after the last good page."""
+    s = stream(7, (1000, 2000), eos=False)
+    r = scan_ogg(write(tmp_path, s + bytes(5000)))
+    assert r.zero_tail_bytes == 5000 and r.unidentified_bytes == 0 and not r.junk_regions
+    assert r.crc_failures == 0 and not r.truncated
+    # The zeros start inside a page, which then fails its CRC: that page belongs to the tail.
+    cut = page(7, 4, b"\x55" * 200, 3000)[:100] + bytes(5000)
+    r = scan_ogg(write(tmp_path, s + cut))
+    assert r.zero_tail_bytes == len(cut) and r.crc_failures == 0 and r.corrupt_page_bytes == 0
+    assert r.unidentified_bytes == 0
+    # Junk that is not zeros stays junk.
+    r = scan_ogg(write(tmp_path, s + b"\x13" + bytes(5000)))
+    assert r.zero_tail_bytes == 0 and r.unidentified_bytes == 5001
 
 
 def test_truncated_file(tmp_path: Path) -> None:
@@ -205,6 +221,18 @@ def test_real_file_flipped_bit_and_cut(tmp_path: Path) -> None:
     assert r.crc_failures == 1 and r.lost_pages == 1
     r = scan_ogg(write(tmp_path, bytes(data[: len(data) - 1000])))
     assert r.truncated and r.crc_failures == 1
+
+
+@real
+def test_real_file_with_zeroed_end(tmp_path: Path) -> None:
+    data = bytearray((SAMPLES / "sample.ogg").read_bytes())
+    whole = scan_ogg(write(tmp_path, bytes(data)))
+    start = len(data) - len(data) // 5
+    data[start:] = bytes(len(data) - start)
+    r = scan_ogg(write(tmp_path, bytes(data)))
+    assert r.zero_tail_bytes >= len(data) - start and r.crc_failures == 0
+    assert r.unidentified_bytes == 0 and not r.truncated
+    assert r.duration_s + r.zero_tail_s == pytest.approx(whole.duration_s, rel=0.02)
 
 
 def test_start_granule() -> None:

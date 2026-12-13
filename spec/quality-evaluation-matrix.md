@@ -328,8 +328,8 @@ Incomplete downloads or cut files.
 - **False-verdict risk:** Low. Low.
 - **Priority:** MVP
 - **Reference:** mpck, ogginfo
-- **Method:** Check the stream ends cleanly, and measure how much audio is missing where the file declares its length.
-- **Thresholds:** Pass: Complete; Warn: Ends inside its last frame or page, or a small declared-length shortfall; Fail: Material loss (only Fail triggers gate G2)
+- **Method:** Check the stream ends cleanly, and measure how much audio is missing where the file declares its length. A file whose end is zero bytes after the last good frame or page (space reserved for audio that was never written, as an interrupted download or copy into a preallocated file, or an unreadable sector filled by a recovery tool, leaves it) is also missing audio: the zeros are converted to playing time at the average bitrate. They are not counted as unidentified data (F2.03), a sync loss (F2.01) or a bad page (F2.05). Players stop at the last frame, while the length they estimate from the file size still includes the zeros, so the track seems to skip ahead.
+- **Thresholds:** Pass: Complete; Warn: Ends inside its last frame or page, or a small declared-length shortfall or zero-filled tail; Fail: Material loss, more than 1 s and more than 1% of the length, whether declared or a zero-filled tail (only Fail triggers gate G2)
 
 | Format | Applies | Format-specific method | Format-specific thresholds |
 | --- | --- | --- | --- |

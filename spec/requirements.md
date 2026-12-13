@@ -155,7 +155,7 @@ qctrack scan ~/Music --duplicates --html      # group and rank copies across the
 ```
 
 - **REQ-CLI-01 Inputs** `scan` accepts any mix of files and folders. Folders are always scanned recursively. Symbolic links to folders are not followed unless `--follow-links` is given, to avoid loops.
-- **REQ-CLI-02 Screen output (default)** Results are printed on screen: one line per track with file, album, title, average bitrate, integrated loudness (LUFS), loudness level (section 5.13, blank when inside the range), measured ReplayGain 2.0 track gain (RG), sound score, rating, replacement action and gates, followed by a summary of counts per rating, per action and per loudness level, unsupported and errors. The best-copy verdict, the action's reason and the flags appear with `-v` and in the HTML, CSV and JSON reports, to keep the table within a terminal's width.
+- **REQ-CLI-02 Screen output (default)** Results are printed on screen: one line per track with file, album, title, average bitrate, channel layout (MP3 channel mode or Vorbis layout, with "(L=R)" when a stereo file carries mono content), integrated loudness (LUFS), loudness level (section 5.13, blank when inside the range), measured ReplayGain 2.0 track gain (RG), sound score, rating, replacement action and gates, followed by a summary of counts per rating, per action and per loudness level, unsupported and errors. The best-copy verdict, the action's reason and the flags appear with `-v` and in the HTML, CSV and JSON reports, to keep the table within a terminal's width.
 - **REQ-CLI-03 Report files** `--html[=FILE]`, `--csv[=FILE]` and `--json[=FILE]` write report files in any combination, in addition to the screen output. Without a file name they write `report.html`, `report.csv` and `report.json`. A custom name must use the `=` form (`--csv=library.csv`), so an input path is never mistaken for a file name. `--csv=-` writes CSV to standard output, which turns the screen output off.
 - **REQ-CLI-04 Output folder** `-o, --output-dir DIR` sets where default-named report files are written; the default is the current folder.
 - **REQ-CLI-05 Silent and verbose** `--silent` shows no results or progress on the terminal; errors still go to standard error and the exit code reports the outcome. `-v, --verbose` adds per-factor detail to the screen output.
@@ -474,6 +474,7 @@ The report is one row per track with identity columns, factor scores, objective 
 | sha256 | 3f1a… | Optional (REQ-ACC-05) |
 | codec | MP3 | MP3, Vorbis, FLAC, Opus |
 | bitrate\_kbps | 256 | Average audio bitrate measured from the stream; empty when not scanned |
+| channels | Joint stereo | MP3: Stereo, Joint stereo, Dual channel, Mono or Mixed, from the audio frames; Vorbis: Mono, Stereo, 3.0, Quad, 5.0, 5.1, 6.1, 7.1; "(L=R)" appended for mono content |
 | loudness\_lufs | -16.2 | Integrated loudness; empty when silent or not measured |
 | rg\_track\_gain\_db | 1.80 | Measured ReplayGain 2.0 track gain (section 5.12) |
 | rg\_track\_peak | 0.891251 | Measured track peak, linear |
@@ -501,10 +502,10 @@ The report is one row per track with identity columns, factor scores, objective 
 ### 6.4 Sample
 
 ```csv
-album,title,artist,track_number,file_path,codec,bitrate_kbps,loudness_lufs,rg_track_gain_db,rg_track_peak,rg_stored_track_gain_db,duration_s,status,F1_01_score,F2_01_score,F3_01_score,F3_02_score,O1_score,O2_score,O3_score,O4_score,final_score,rating,best_copy,action,gates_applied,coverage_pct,profile
-Kind of Blue,So What,Miles Davis,1,/home/user/Music/Kind of Blue/01 So What.mp3,MP3,256,-19.8,1.80,0.891251,1.95,545.8,Scored,100,100,96,100,94.0,98.5,96.0,90.0,94.9,A,Best available likely,Keep,,100,default@1.0
-Unknown Album,Track 07,,7,/home/user/Downloads/track07.mp3,MP3,320,-9.4,-8.60,1.122018,,212.4,Scored,100,100,20,0,81.5,96.0,20.0,85.0,67.4,C,Lossy or band-limited source,Replace: lossy source,G4,100,default@1.0
-,,,,/home/user/Music/podcast.opus,Opus,,,,,,1834.0,Unsupported,,,,,,,,,,,,,G1,0,default@1.0
+album,title,artist,track_number,file_path,codec,bitrate_kbps,channels,loudness_lufs,rg_track_gain_db,rg_track_peak,rg_stored_track_gain_db,duration_s,status,F1_01_score,F2_01_score,F3_01_score,F3_02_score,O1_score,O2_score,O3_score,O4_score,final_score,rating,best_copy,action,gates_applied,coverage_pct,profile
+Kind of Blue,So What,Miles Davis,1,/home/user/Music/Kind of Blue/01 So What.mp3,MP3,256,Joint stereo,-19.8,1.80,0.891251,1.95,545.8,Scored,100,100,96,100,94.0,98.5,96.0,90.0,94.9,A,Best available likely,Keep,,100,default@1.0
+Unknown Album,Track 07,,7,/home/user/Downloads/track07.mp3,MP3,320,Joint stereo,-9.4,-8.60,1.122018,,212.4,Scored,100,100,20,0,81.5,96.0,20.0,85.0,67.4,C,Lossy or band-limited source,Replace: lossy source,G4,100,default@1.0
+,,,,/home/user/Music/podcast.opus,Opus,,,,,,,1834.0,Unsupported,,,,,,,,,,,,,G1,0,default@1.0
 ```
 
 Row 2 shows a 320 kbps file whose content stops near 16 kHz behind a steep wall. Its narrow bandwidth lowers the sound score to C, and gate G4 sets the best-copy verdict, so the advice is to replace it from a different source.

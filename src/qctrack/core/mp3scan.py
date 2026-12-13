@@ -118,6 +118,9 @@ class Mp3Scan:
     mpeg_version: str = ""  # "1", "2" or "2.5"
     layer: int = 0
     sample_rate: int = 0
+    #: Channel mode of the audio frames (not of the Xing/Info frame, which FFmpeg always
+    #: writes as Stereo). Joint stereo when any frame uses it: LAME's joint stereo codes
+    #: some frames as simple stereo. "Mixed" when mono and stereo frames are both present.
     channel_mode: str = ""
     samples_per_frame: int = 0
 
@@ -151,6 +154,10 @@ class Mp3Scan:
     unidentified_bytes: int = 0
     #: Bytes missing from the last frame, when the file ends inside it.
     truncated_bytes: int = 0
+    #: Zero bytes after the last frame, up to the trailing tags: space the file reserves for
+    #: audio that was never written (an interrupted download or copy, or sectors a recovery
+    #: tool could not read). Not counted as unidentified data or as a sync loss.
+    zero_tail_bytes: int = 0
     #: Known metadata: leading and trailing tag bytes, by kind.
     metadata_bytes: Counter[str] = field(default_factory=Counter)
     #: Layer III ``main_data_begin`` of the first audio frame: how many bytes of earlier
@@ -184,6 +191,13 @@ class Mp3Scan:
         if n is None or not self.sample_rate or not self.samples_per_frame:
             return None
         return n * self.samples_per_frame / self.sample_rate
+
+    @property
+    def zero_tail_s(self) -> float:
+        """``zero_tail_bytes`` as playing time at the stream's average bitrate."""
+        if not self.zero_tail_bytes or not self.average_bitrate_kbps:
+            return 0.0
+        return self.zero_tail_bytes * 8 / (self.average_bitrate_kbps * 1000)
 
     @property
     def unidentified_fraction(self) -> float:
@@ -566,9 +580,24 @@ def _scan(buf: mmap.mmap | bytes, size: int, lead: int) -> Mp3Scan:
         sum_kbps_frames += kbps
         audio_bytes += length
         pos += length
-    _close_junk(r, junk_start, min(pos, audio_end))
+    end = min(pos, audio_end)
+    if (
+        junk_start is not None
+        and not first
+        and end > junk_start
+        and _all_zero(buf, junk_start, end)
+    ):
+        r.zero_tail_bytes = end - junk_start
+        r.sync_losses -= 1  # the stream did not lose sync: it stopped
+    else:
+        _close_junk(r, junk_start, end)
     _finish(r, audio_bytes, tag_frame_bytes, sum_kbps_frames)
     return r
+
+
+def _all_zero(buf: mmap.mmap | bytes, start: int, end: int) -> bool:
+    step = 1 << 20  # in slices, so a large tail is never copied at once
+    return all(not buf[i : min(i + step, end)].strip(b"\0") for i in range(start, end, step))
 
 
 def _is_partial_sync(buf: mmap.mmap | bytes, pos: int, end: int) -> bool:
@@ -626,9 +655,19 @@ def _close_junk(r: Mp3Scan, start: int | None, end: int) -> None:
         r.junk_regions.append(JunkRegion(start, end - start))
 
 
+def _overall_mode(seen: set[str]) -> str:
+    if len(seen) == 1:
+        return next(iter(seen))
+    if "Mono" in seen:
+        return "Mixed"
+    return next(m for m in ("Joint stereo", "Stereo", "Dual channel") if m in seen)
+
+
 def _finish(r: Mp3Scan, audio_bytes: int, tag_frame_bytes: int, sum_kbps: int) -> None:
     if r.frame_count == 0:
         return
+    if r.channel_modes_seen:
+        r.channel_mode = _overall_mode(r.channel_modes_seen)
     spf, rate = r.samples_per_frame, r.sample_rate
     r.counted_duration_s = r.frame_count * spf / rate
     # F1.01: nominal is the most common frame bitrate (the CBR rate); for VBR it is only

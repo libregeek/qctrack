@@ -181,11 +181,12 @@ def test_scan_prints_an_aligned_table_and_a_summary(
     assert main(["scan", str(library)]) == 1  # the opus and the fake mp3 are Unsupported
     lines = capsys.readouterr().out.splitlines()
     header, rule, *rest = lines
-    assert header.split()[:11] == [
+    assert header.split()[:12] == [
         "File",
         "Album",
         "Title",
         "kbps",
+        "Channels",
         "LUFS",
         "Level",
         "RG",

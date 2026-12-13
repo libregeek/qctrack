@@ -63,6 +63,19 @@ _TRUNCATION_MIN_S = 1.0
 _TRUNCATION_MIN_FRACTION = 0.01
 
 
+#: Vorbis I channel mappings by channel count (Vorbis I specification, section 4.3.9).
+_VORBIS_LAYOUTS = {
+    1: "Mono",
+    2: "Stereo",
+    3: "3.0",
+    4: "Quad",
+    5: "5.0",
+    6: "5.1",
+    7: "6.1",
+    8: "7.1",
+}
+
+
 @dataclass
 class TrackMeasurements:
     """Everything measured for one supported track. Pass-2 fields stay empty or None when
@@ -96,6 +109,24 @@ class TrackMeasurements:
         if self.ogg is not None:
             return self.ogg.average_bitrate_kbps or None
         return None
+
+    @property
+    def channel_layout(self) -> str | None:
+        """Channel layout as stored: the MP3 channel mode (Stereo, Joint stereo, Dual
+        channel, Mono) or the Vorbis channel layout (Mono, Stereo, 3.0, Quad, 5.0, 5.1, 6.1,
+        7.1), joined with "/" when a chained Ogg file changes it. "(L=R)" marks a stereo
+        file whose two channels carry the same signal (mono content, F2.12)."""
+        if self.mp3 is not None:
+            layout = self.mp3.channel_mode or None
+        elif self.ogg is not None:
+            counts = [s.vorbis.channels for s in self.ogg.vorbis_streams if s.vorbis]
+            names = list(dict.fromkeys(_VORBIS_LAYOUTS.get(n, f"{n} ch") for n in counts))
+            layout = "/".join(names) or None
+        else:
+            layout = None
+        if layout is not None and any(c.fake_stereo for c in self.channels):
+            layout += " (L=R)"
+        return layout
 
     @property
     def integrated_lufs(self) -> float | None:
@@ -236,10 +267,31 @@ def _sample_rate(rate: int, inconsistent: bool) -> FactorResult:
     )
 
 
+def _clock(seconds: float) -> str:
+    """``239.6`` -> ``3:59.6``."""
+    m, s = divmod(seconds, 60)
+    return f"{int(m)}:{s:04.1f}"
+
+
+def _zero_tail(counted_s: float, zeros_s: float) -> FactorResult | None:
+    """F2.02 for a file whose end is zeros where audio should be; None when it is not."""
+    if not zeros_s:
+        return None
+    total = counted_s + zeros_s
+    material = zeros_s > max(_TRUNCATION_MIN_S, _TRUNCATION_MIN_FRACTION * total)
+    return _categorical(
+        "F2.02",
+        Verdict.FAIL if material else Verdict.WARN,
+        f"audio stops at {_clock(counted_s)}; the last {zeros_s:.1f} s of {_clock(total)} "
+        "are zero bytes",
+    )
+
+
 def _mp3_truncation(s: Mp3Scan) -> FactorResult:
-    """F2.02 for MP3. Only a declared frame count shows how much audio is missing, so only
-    it can justify a Fail; a last frame cut short loses at most one frame (26 ms at 44.1 kHz)
-    and is common in good files."""
+    """F2.02 for MP3. A declared frame count, or a zero-filled tail where the rest of the
+    audio should be, shows how much audio is missing, so only these can justify a Fail; a
+    last frame cut short loses at most one frame (26 ms at 44.1 kHz) and is common in good
+    files."""
     missing, declared = s.missing_s, s.declared_duration_s
     if missing and s.cut_at_start and not s.truncated_bytes:
         # Frames were removed from the start (a lossless split) and the end is intact: the
@@ -254,6 +306,8 @@ def _mp3_truncation(s: Mp3Scan) -> FactorResult:
             return _categorical(
                 "F2.02", Verdict.FAIL, f"truncated, {missing:.1f} s of {declared:.1f} s missing"
             )
+    if (zero := _zero_tail(s.counted_duration_s, s.zero_tail_s)) is not None:
+        return zero
     if s.truncated_bytes > 0:
         return _categorical(
             "F2.02", Verdict.WARN, f"last frame cut short, {s.truncated_bytes} bytes missing"
@@ -269,6 +323,8 @@ def _ogg_truncation(o: OggScan) -> FactorResult:
     """F2.02 for Ogg. Ogg declares no total length, so a final page cut off in a stream that
     never ends is the only sign of an interrupted file. A missing end-of-stream flag on a
     complete final page is common and harmless."""
+    if (zero := _zero_tail(o.duration_s, o.zero_tail_s)) is not None:
+        return zero
     if o.truncated_bytes > 0 and not o.last_ended:
         return _categorical(
             "F2.02",

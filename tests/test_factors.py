@@ -101,6 +101,41 @@ def test_truncated_mp3_gets_g2() -> None:
     assert (s.gates, s.rating, s.final_score) == (("G2",), "F", 39.0)
 
 
+def test_channel_layout() -> None:
+    def layout(**kw: object) -> str | None:
+        return TrackMeasurements(Format.MP3, **kw).channel_layout  # type: ignore[arg-type]
+
+    assert layout(mp3=mp3(channel_mode="Joint stereo")) == "Joint stereo"
+    same = ChannelResult(2, 1000, [-20.0, -20.0], correlation=1.0)
+    assert layout(mp3=mp3(channel_mode="Stereo"), channels=[same]) == "Stereo (L=R)"
+    assert layout() is None
+
+    def ogg(*counts: int) -> str | None:
+        streams = [
+            OggStream(i, i, Format.VORBIS, 0, vorbis=VorbisHeader(0, n, 44100, 0, 128000, 0))
+            for i, n in enumerate(counts)
+        ]
+        scan = OggScan(size=1000, streams=streams)
+        return TrackMeasurements(Format.VORBIS, ogg=scan).channel_layout
+
+    assert ogg(2) == "Stereo" and ogg(6) == "5.1" and ogg(8) == "7.1" and ogg(9) == "9 ch"
+    assert ogg(2, 1, 2) == "Stereo/Mono"  # a chained file that changes layout
+
+
+def test_zero_filled_tail_is_truncation() -> None:
+    """The file keeps its full size but its end is zeros: audio stops early (gate G2)."""
+    # 1000 frames = 26.1 s; 40 000 bytes of zeros = 1.0 s at 320 kbps.
+    results = run(mp3(zero_tail_bytes=1_896_000, counted_duration_s=26.12))  # 47.4 s
+    f = results["F2.02"]
+    assert f.verdict is Verdict.FAIL and "G2" in score_track(results.values(), P).gates
+    assert f.detail == "audio stops at 0:26.1; the last 47.4 s of 1:13.5 are zero bytes"
+    # A sliver of zeros (under 1 s): reported, not a Fail.
+    assert run(mp3(zero_tail_bytes=8000, counted_duration_s=26.12))["F2.02"].verdict is (
+        Verdict.WARN
+    )
+    assert run(mp3())["F2.02"].verdict is Verdict.PASS
+
+
 def test_file_cut_at_its_start_is_not_truncated() -> None:
     """A raw split keeps the old Xing header, so frames are declared but missing; the first
     frame's reservoir pointer shows they went from the start, and the end is intact (H8)."""

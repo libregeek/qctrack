@@ -230,6 +230,8 @@ def _mp3_lines(r: Mp3Scan) -> list[str]:
     )
     if r.missing_frames:
         lines.append(f"declared but missing: {r.missing_frames} frames ({r.missing_s or 0:.2f} s)")
+    if r.zero_tail_bytes:
+        lines.append(_zero_tail_line(r.zero_tail_bytes, r.zero_tail_s))
     if r.metadata_bytes:
         meta = ", ".join(f"{k} {v}" for k, v in sorted(r.metadata_bytes.items()))
         lines.append(f"metadata bytes: {meta}")
@@ -268,7 +270,13 @@ def _ogg_lines(r: OggScan) -> list[str]:
         f"truncated: {'yes, ' + str(r.truncated_bytes) + ' bytes missing' if r.truncated else 'no'}"
         f", end-of-stream flag: {'set' if r.last_ended else 'missing'}"
     )
+    if r.zero_tail_bytes:
+        lines.append(_zero_tail_line(r.zero_tail_bytes, r.zero_tail_s))
     return lines
+
+
+def _zero_tail_line(n: int, seconds: float) -> str:
+    return f"zero-filled tail: {n} bytes at the end (about {seconds:.1f} s of audio never written)"
 
 
 def _tag_lines(t: TagInfo, lame_gain: list[StoredGain]) -> list[str]:
@@ -341,14 +349,15 @@ def _factor_lines(report: TrackReport, paint: Painter) -> list[str]:
 
 
 def _table_row(report: TrackReport) -> tuple[list[str], str, str]:
-    """Table cells (file, album, title, bitrate, loudness, level, ReplayGain, score, rating,
-    action, gates), a note for the Notes column, and a tone (the rating letter, or ``error``,
-    ``unsupported`` or ``unscored``)."""
+    """Table cells (file, album, title, bitrate, channels, loudness, level, ReplayGain,
+    score, rating, action, gates), a note for the Notes column, and a tone (the rating
+    letter, or ``error``, ``unsupported`` or ``unscored``)."""
     s = report.score
     tags = report.tags
     m = report.measurements
     kbps = m.bitrate_kbps if m else None
     head = [str(report.path), tags.album, tags.title, f"{kbps:.0f}" if kbps is not None else ""]
+    head.append((m.channel_layout or "") if m else "")
     rg = track_gain(m) if m else None
     level = _level(report)
     head += [
@@ -378,7 +387,7 @@ def _lufs_cell(lufs: float | None) -> str:
 
 
 _FILE = 0
-_KBPS, _LUFS, _LEVEL, _RG, _SCORE, _RATING, _ACTION, _GATES, _NOTES = range(3, 12)
+_KBPS, _CHANNELS, _LUFS, _LEVEL, _RG, _SCORE, _RATING, _ACTION, _GATES, _NOTES = range(3, 13)
 
 
 def _level(report: TrackReport) -> Level | None:
@@ -391,7 +400,8 @@ def _level(report: TrackReport) -> Level | None:
 
 def _print_table(reports: Sequence[TrackReport], paint: Painter) -> None:
     rows, notes, tones = zip(*(_table_row(r) for r in reports), strict=True)
-    headers = ["File", "Album", "Title", "kbps", "LUFS", "Level", "RG", "Score", "Rating"]
+    headers = ["File", "Album", "Title", "kbps", "Channels", "LUFS", "Level", "RG", "Score"]
+    headers.append("Rating")
     headers += ["Action", "Gates"]
     table = [list(r) for r in rows]
     flags = [r.advice.flags if r.advice is not None else () for r in reports]

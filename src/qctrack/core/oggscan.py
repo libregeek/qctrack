@@ -20,6 +20,8 @@ from qctrack.native.ogg import OggSync
 _CHUNK = 64 * 1024
 _MAX_JUNK_REGIONS = 1000
 _CAPTURE = b"OggS"
+#: Largest possible Ogg page: 27-byte header, 255 lacing values, 255 segments of 255 bytes.
+_MAX_PAGE = 27 + 255 + 255 * 255
 _CONTINUED, _BOS, _EOS = 0x01, 0x02, 0x04
 
 
@@ -118,6 +120,10 @@ class OggScan:
     # F2.02
     #: Bytes missing from a final page that the file ends inside; 0 when none.
     truncated_bytes: int = 0
+    #: Bytes after the last good page that are zeros, apart from the start of the one page
+    #: the zeros cut into: audio space never written (an interrupted download or copy).
+    #: Not counted as unidentified data or as a bad page.
+    zero_tail_bytes: int = 0
 
     @property
     def link_count(self) -> int:
@@ -157,6 +163,12 @@ class OggScan:
         return self.unidentified_bytes / self.size if self.size else 0.0
 
     @property
+    def zero_tail_s(self) -> float:
+        """``zero_tail_bytes`` as playing time at the average bitrate."""
+        kbps = self.average_bitrate_kbps
+        return self.zero_tail_bytes * 8 / (kbps * 1000) if self.zero_tail_bytes and kbps else 0.0
+
+    @property
     def vorbis_streams(self) -> list[OggStream]:
         return [s for s in self.streams if s.codec is Format.VORBIS]
 
@@ -193,6 +205,8 @@ def _walk(buf: mmap.mmap, size: int, sync: OggSync, r: OggScan) -> None:
     link_has_data = False
     offset = 0
     fed = 0
+    good_end = 0  # just past the last good page
+    tail_bad = (0, 0)  # pages failing their checks after it: count, bytes
     while True:
         n, header, body_len = sync.seek_page()
         if n > 0:
@@ -228,12 +242,14 @@ def _walk(buf: mmap.mmap, size: int, sync: OggSync, r: OggScan) -> None:
                 if flags & _EOS:
                     open_serials.discard(serial)
             offset += n
+            good_end, tail_bad = offset, (0, 0)
         elif n < 0:
             skipped = -n
             if buf[offset : offset + 4] == _CAPTURE:
                 # A page capture pattern whose CRC or header did not check out.
                 r.crc_failures += 1
                 r.corrupt_page_bytes += skipped
+                tail_bad = (tail_bad[0] + 1, tail_bad[1] + skipped)
             else:
                 _add_junk(r, offset, skipped)
             offset += skipped
@@ -244,6 +260,8 @@ def _walk(buf: mmap.mmap, size: int, sync: OggSync, r: OggScan) -> None:
             sync.feed(buf[fed : fed + chunk])
             fed += chunk
     _finish_tail(buf, offset, size, r)
+    if r.pages and not r.truncated_bytes:
+        _zero_tail(buf, size, good_end, tail_bad, r)
 
 
 def _page_fields(h: bytes) -> tuple[int, int, int, int]:
@@ -300,6 +318,39 @@ def _finish_tail(buf: mmap.mmap, offset: int, size: int, r: OggScan) -> None:
         r.truncated_bytes += max(expected - tail, 1) if expected else 1
     else:
         _add_junk(r, offset, tail)
+
+
+def _zero_tail(
+    buf: mmap.mmap, size: int, good_end: int, tail_bad: tuple[int, int], r: OggScan
+) -> None:
+    """Re-file the bytes after the last good page as a zero-filled tail when they are zeros,
+    apart from the start of one page the zeros cut into (which then fails its CRC)."""
+    if good_end >= size:
+        return
+    start = _trailing_zero_start(buf, good_end, size)
+    if start == size:
+        return  # no zeros at the end
+    if start > good_end and not (
+        buf[good_end : good_end + 4] == _CAPTURE and start - good_end <= _MAX_PAGE
+    ):
+        return  # something other than one cut-into page before the zeros
+    r.zero_tail_bytes = size - good_end
+    r.crc_failures -= tail_bad[0]
+    r.corrupt_page_bytes -= tail_bad[1]
+    r.unidentified_bytes -= size - good_end - tail_bad[1]
+    r.junk_regions = [j for j in r.junk_regions if j.offset < good_end]
+
+
+def _trailing_zero_start(buf: mmap.mmap, start: int, end: int) -> int:
+    """Offset where the run of zero bytes that ends at ``end`` begins (``end`` if none)."""
+    pos = end
+    while pos > start:
+        lo = max(start, pos - _CHUNK)
+        kept = len(buf[lo:pos].rstrip(b"\0"))
+        if kept:
+            return lo + kept
+        pos = lo
+    return start
 
 
 def _expected_page_length(buf: mmap.mmap, offset: int, size: int) -> int:

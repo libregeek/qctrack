@@ -168,6 +168,7 @@ def test_loudness_and_replaygain_columns(library: Path, capsys: pytest.CaptureFi
     assert float(a["rg_track_gain_db"]) == pytest.approx(-18 - lufs, abs=0.06)
     assert 0 < float(a["rg_track_peak"]) < 2
     assert a["rg_stored_track_gain_db"] == ""
+    assert a["channels"] in ("Stereo", "Joint stereo") and rows["b.ogg"]["channels"] == "Stereo"
     assert "no_replaygain" in a["flags"].split(";")
     assert b["rg_stored_track_gain_db"] == "20.00"
     assert "gain_mismatch" in b["flags"].split(";")

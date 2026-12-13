@@ -25,7 +25,7 @@ _FORMULA_START = ("=", "+", "-", "@", "−", "\t", "\r")
 #: Loudness and ReplayGain columns, after ``bitrate_kbps``. Their values are numbers that
 #: qctrack formats itself and may be negative, so they skip the formula prefix.
 _LOUDNESS = ["loudness_lufs", "rg_track_gain_db", "rg_track_peak", "rg_stored_track_gain_db"]
-_LOUDNESS_AT = len(_IDENTITY) + 2
+_LOUDNESS_AT = len(_IDENTITY) + 3
 
 
 def safe(text: str) -> str:
@@ -44,7 +44,7 @@ def factor_ids(profile: Profile) -> list[str]:
 
 
 def header(profile: Profile, values: bool = False) -> list[str]:
-    cols = [*_IDENTITY, "codec", "bitrate_kbps", *_LOUDNESS, "duration_s", "status"]
+    cols = [*_IDENTITY, "codec", "bitrate_kbps", "channels", *_LOUDNESS, "duration_s", "status"]
     for f in factor_ids(profile):
         col = f.replace(".", "_")
         cols.append(f"{col}_score")
@@ -96,6 +96,7 @@ def row(r: TrackReport, profile: Profile, analyzed_at: str, values: bool = False
         "" if r.size is None else str(r.size),
         r.detection.format.value if r.detection else "",
         _num(m.bitrate_kbps) if m else "",
+        (m.channel_layout or "") if m else "",
         *_loudness(r),
         _num(m.duration_s) if m else "",
         r.score.status.value,

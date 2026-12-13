@@ -52,6 +52,22 @@ def test_clean_cbr(tmp_path: Path) -> None:
     assert r.counted_duration_s == pytest.approx(100 * 1152 / 44100)
 
 
+def test_channel_mode_comes_from_the_audio_frames(tmp_path: Path) -> None:
+    """FFmpeg writes its Info frame as Stereo even when every audio frame is joint stereo."""
+    info = bytearray(xing_frame(100, b"Info"))
+    info[3] = 0 << 6  # Stereo
+    r = scan_mp3(write(tmp_path, bytes(info) + frame(mode=1) * 100))
+    assert r.channel_mode == "Joint stereo"
+    # LAME's joint stereo codes some frames as simple stereo: the file is joint stereo.
+    r = scan_mp3(write(tmp_path, (frame(mode=1) + frame(mode=0)) * 50))
+    assert r.channel_mode == "Joint stereo"
+    assert scan_mp3(write(tmp_path, frame(mode=3) * 100)).channel_mode == "Mono"
+    assert scan_mp3(write(tmp_path, frame(mode=2) * 100)).channel_mode == "Dual channel"
+    assert scan_mp3(write(tmp_path, frame(mode=3) * 50 + frame(mode=0) * 50)).channel_mode == (
+        "Mixed"
+    )
+
+
 def test_vbr_without_tag_is_vbr(tmp_path: Path) -> None:
     r = scan_mp3(write(tmp_path, frame(128) * 50 + frame(192) * 50))
     assert r.mode is Mp3Mode.VBR
@@ -121,6 +137,24 @@ def test_zero_padding_before_the_first_frame_is_padding(tmp_path: Path) -> None:
 def test_junk_appended(tmp_path: Path) -> None:
     r = scan_mp3(write(tmp_path, frame() * 10 + b"\x13" * 1000))
     assert r.frame_count == 10 and r.unidentified_bytes == 1000
+
+
+def test_zero_filled_tail_is_missing_audio_not_junk(tmp_path: Path) -> None:
+    """Space reserved for audio that was never written (an interrupted download or copy)."""
+    tail = 128_000 * 3 // 8  # 3 s at 128 kbps
+    r = scan_mp3(write(tmp_path, frame() * 100 + bytes(tail)))
+    assert r.frame_count == 100 and r.zero_tail_bytes == tail
+    assert r.unidentified_bytes == 0 and r.sync_losses == 0 and not r.junk_regions
+    assert r.zero_tail_s == pytest.approx(3.0, abs=0.01)
+    # Before an ID3v1 tag: the tag is metadata, the zeros before it still missing audio.
+    r = scan_mp3(write(tmp_path, frame() * 100 + bytes(tail) + b"TAG" + b"\x20" * 125))
+    assert r.zero_tail_bytes == tail and r.metadata_bytes["ID3v1"] == 128
+    # A tail with anything but zeros in it is junk, as before.
+    r = scan_mp3(write(tmp_path, frame() * 100 + bytes(tail - 1) + b"\x13"))
+    assert r.zero_tail_bytes == 0 and r.unidentified_bytes == tail and r.sync_losses == 1
+    # Zeros between frames are junk too: only the end of the stream counts.
+    r = scan_mp3(write(tmp_path, frame() * 50 + bytes(1000) + frame() * 50))
+    assert r.zero_tail_bytes == 0 and r.unidentified_bytes == 1000
 
 
 def test_false_sync_inside_junk_is_not_a_frame(tmp_path: Path) -> None:
@@ -223,6 +257,22 @@ def test_appended_junk_real_file(tmp_path: Path) -> None:
     r = scan_mp3(p)
     assert r.unidentified_bytes >= 2048 - 128  # ID3v1 is no longer at the end
     assert r.frame_count == scan_mp3(sample("Track9-UnknownSource.mp3")).frame_count
+
+
+@real
+def test_zero_filled_tail_real_file(tmp_path: Path) -> None:
+    """Overwrite the last fifth of a real file with zeros, keeping its size, as an
+    interrupted download into a preallocated file leaves it."""
+    src = sample("Track9-UnknownSource.mp3")
+    data = bytearray(src.read_bytes())
+    whole = scan_mp3(src)
+    start = whole.audio_end - (whole.audio_end - whole.audio_start) // 5
+    data[start : whole.audio_end] = bytes(whole.audio_end - start)
+    r = scan_mp3(write(tmp_path, bytes(data)))
+    assert r.zero_tail_bytes >= whole.audio_end - start - 2000  # up to the last whole frame
+    assert r.unidentified_bytes == 0 and r.sync_losses == 0
+    expected = whole.counted_duration_s / 5
+    assert r.zero_tail_s == pytest.approx(expected, rel=0.05)
 
 
 def test_scan_type_is_exported() -> None:
