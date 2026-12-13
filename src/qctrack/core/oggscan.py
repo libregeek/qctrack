@@ -73,12 +73,17 @@ class OggStream:
         is clearly more than one page's worth (more than twice the step to the next page),
         the stream did not start at 0, and the start is that granule minus one page's step.
         The estimate can be off by the difference between two pages' sample counts, a small
-        fraction of a second. Without two audio pages nothing is subtracted."""
+        fraction of a second. Without two audio pages nothing is subtracted.
+
+        An encoder may also pack a few pages' worth into its first audio page: libVorbis
+        1.2.3 does, by about a quarter of a second. So a start under one second (well below
+        a broadcast recording's) counts as 0."""
         g1, g2 = self.first_audio_granule, self.second_audio_granule
-        if g1 is None or g2 is None or g2 <= g1:
+        if g1 is None or g2 is None or g2 <= g1 or self.vorbis is None:
             return 0
         step = g2 - g1
-        return g1 - step if g1 > 2 * step else 0
+        start = g1 - step
+        return start if g1 > 2 * step and start >= self.vorbis.rate else 0
 
     @property
     def duration_s(self) -> float | None:

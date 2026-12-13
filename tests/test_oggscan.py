@@ -253,3 +253,8 @@ def test_start_granule() -> None:
     assert mid.start_granule == 495_296 - 19_704
     assert mid.duration_s == (882_000 - 475_592) / 44100
     assert stream(20_000, 0, 441_000).start_granule == 0  # one audio page only
+    # libVorbis 1.2.3 packs 0.28 s extra into its first audio page (Pakalonnu-acdrip.ogg):
+    # more than two pages' worth, but under a second, so the stream still starts at 0.
+    packed = stream(23_616, 34_880, 13_001_268)
+    assert packed.start_granule == 0 and packed.duration_s == 13_001_268 / 44100
+    assert stream(44_100 + 11_264, 44_100 + 22_528, 441_000).start_granule == 44_100
