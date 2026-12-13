@@ -57,6 +57,8 @@ test "$(PYTHONPATH=%{buildroot}%{python3_sitelib} %{buildroot}%{_bindir}/qctrack
 - Screen table: Grade column; short Notes labels, with the details listed below
 - Count a zero-filled end of file as truncation (MP3 and Ogg Vorbis)
 - Read the MP3 channel mode from the audio frames, not the Xing/Info frame
+- Ogg Vorbis: count a start estimate only from one second up, so normal files
+  no longer read a fraction of a second short
 - Default profile 2.1: integrated loudness (F2.09) is reported, not scored
 
 * Mon Nov 30 2026 libregeek - 0.2.0-1
